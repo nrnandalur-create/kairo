@@ -1,29 +1,39 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 
-function Cell({ label, agg }) {
-  if (!agg || !agg.count) {
-    return (
-      <div className="flex flex-col gap-1">
-        <span className="text-[9px] font-bold uppercase tracking-[0.14em] text-[var(--c-text-faint)]">{label}</span>
-        <span className="text-[13px] text-[var(--c-text-fainter)]">No data yet</span>
-      </div>
-    )
-  }
-  const ret = agg.avgReturn
-  const hit = agg.hitRate
+function formatReturn(value, unit = '%') {
+  return Number.isFinite(value) ? `${value > 0 ? '+' : ''}${value.toFixed(2)}${unit}` : '—'
+}
+
+function Cell({ label, agg, showBenchmark = false, spyUnavailable = false }) {
+  const count = agg?.count ?? 0
+  const ret = agg?.avgReturn
+  const hit = agg?.hitRate
+  const benchmark = agg?.benchmark
   const color = ret > 0 ? '#22B585' : ret < 0 ? '#ef5454' : 'var(--c-text)'
   return (
-    <div className="flex flex-col gap-1">
+    <div className="flex min-w-0 flex-col gap-1">
       <span className="text-[9px] font-bold uppercase tracking-[0.14em] text-[var(--c-text-faint)]">{label}</span>
-      <div className="flex items-baseline gap-2">
-        <span className="text-base font-black tabular-nums" style={{ color }}>
-          {ret >= 0 ? '+' : ''}{ret.toFixed(2)}%
-        </span>
-        <span className="text-[10px] text-[var(--c-text-fainter)] tabular-nums">
-          {hit.toFixed(0)}% hit · n={agg.count}
-        </span>
-      </div>
+      {count > 0 ? (
+        <>
+          <span className="text-base font-black tabular-nums" style={{ color }}>{formatReturn(ret)}</span>
+          <span className="text-[10px] text-[var(--c-text-faint)] tabular-nums">
+            {count.toLocaleString()} evaluated{Number.isFinite(hit) ? ` · ${hit.toFixed(0)}% hit` : ''}
+          </span>
+          {showBenchmark && (
+            <div className="mt-1 flex flex-col gap-0.5 border-t border-[var(--c-border)] pt-2 text-[11px] text-[var(--c-text-faint)] tabular-nums">
+              {benchmark?.count > 0 ? (
+                <>
+                  <span><strong className="text-[var(--c-text)]">SPY {formatReturn(benchmark.avgReturn)}</strong></span>
+                  <span>Stocks {formatReturn(benchmark.stockAvgReturn)}</span>
+                  <span>Difference {formatReturn(benchmark.excessReturn, ' pp')}</span>
+                  <span>{benchmark.count.toLocaleString()} date-matched</span>
+                </>
+              ) : <span>{spyUnavailable ? 'SPY data unavailable' : 'No date-matched SPY data'}</span>}
+            </div>
+          )}
+        </>
+      ) : <span className="text-[11px] text-[var(--c-text-faint)]">0 evaluated</span>}
     </div>
   )
 }
@@ -37,13 +47,23 @@ export default function TrackRecordView({ open, onClose }) {
 
   useEffect(() => {
     if (!open) return
+    const controller = new AbortController()
+    let current = true
     setLoading(true)
     setError(null)
-    fetch('/api/insights?kind=track-record')
-      .then(r => r.json())
-      .then(setData)
-      .catch(() => setError('Could not load track record'))
-      .finally(() => setLoading(false))
+    setData(null)
+    fetch('/api/insights?kind=track-record', { signal: controller.signal })
+      .then(response => {
+        if (!response.ok) throw new Error('Track Record request failed')
+        return response.json()
+      })
+      .then(result => { if (current) setData(result) })
+      .catch(() => { if (current) setError('Could not load track record. Close and reopen to retry.') })
+      .finally(() => { if (current) setLoading(false) })
+    return () => {
+      current = false
+      controller.abort()
+    }
   }, [open])
 
   useEffect(() => {
@@ -93,7 +113,7 @@ export default function TrackRecordView({ open, onClose }) {
             <div className="flex flex-col items-center text-center gap-2 py-8">
               <p className="text-sm font-semibold text-[var(--c-text-faint)]">Receipts coming soon</p>
               <p className="text-xs text-[var(--c-text-fainter)] max-w-[360px] leading-relaxed">
-                Kairo logs every verdict and scores it against actual price action at 5, 30, and 90 days later. The page fills in as verdicts age — give it a few weeks.
+                Kairo tracks price moves for logged verdicts after 5, 30, and 90 days. Results appear as those observations become available.
               </p>
             </div>
           )}
@@ -101,16 +121,19 @@ export default function TrackRecordView({ open, onClose }) {
           {data?.total > 0 && (
             <>
               <p className="text-[12px] text-[var(--c-text-faint)] leading-relaxed">
-                Across <span className="text-[var(--c-text-strong)] font-bold tabular-nums">{data.total.toLocaleString()}</span> logged Kairo verdicts. Hit rate = verdict agreed with the actual move (BUY → up; SELL → down; HOLD → within ±3%).
+                Based on <span className="text-[var(--c-text-strong)] font-bold tabular-nums">{data.total.toLocaleString()}</span> recent logged verdicts (up to 5,000). Hit rate counts BUY when the stock rises, SELL when it falls, and HOLD when it moves less than 3% either way.
               </p>
 
               <section className="flex flex-col gap-2 pt-2 border-t border-[var(--c-border)]">
                 <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#22B585]">Overall</span>
                 <div className="grid grid-cols-3 gap-4">
-                  <Cell label="5-day"  agg={data.overall?.d5} />
-                  <Cell label="30-day" agg={data.overall?.d30} />
-                  <Cell label="90-day" agg={data.overall?.d90} />
+                  <Cell label="5-day"  agg={data.overall?.d5} showBenchmark spyUnavailable={data.spyUnavailable} />
+                  <Cell label="30-day" agg={data.overall?.d30} showBenchmark spyUnavailable={data.spyUnavailable} />
+                  <Cell label="90-day" agg={data.overall?.d90} showBenchmark spyUnavailable={data.spyUnavailable} />
                 </div>
+                <p className="text-[11px] text-[var(--c-text-faint)] leading-relaxed">
+                  SPY uses closing prices on the verdict and evaluation dates. Difference compares stock moves with SPY only for the date-matched sample. These are price moves, not strategy or portfolio returns.
+                </p>
               </section>
 
               <section className="flex flex-col gap-3 pt-2 border-t border-[var(--c-border)]">
@@ -128,7 +151,7 @@ export default function TrackRecordView({ open, onClose }) {
               </section>
 
               <section className="flex flex-col gap-2 pt-2 border-t border-[var(--c-border)]">
-                <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#22B585]">30-day return by AI confidence bucket</span>
+                <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#22B585]">30-day stock return by evidence strength</span>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
                   {Object.entries(data.byConfidenceBucket ?? {}).map(([bucket, vals]) => (
                     <Cell key={bucket} label={bucket} agg={vals?.d30} />

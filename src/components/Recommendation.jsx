@@ -196,7 +196,7 @@ export default function Recommendation({ data, loading, error, asOf, ticker, onC
         <span className="text-[11px] font-semibold text-[var(--c-text-faint)] uppercase tracking-[0.12em] inline-flex items-center">
           {data.scope === 'overall' ? 'Kairo Verdict' : 'Technical Rating'}
           <InfoTooltip>
-            Verdict, confidence, risk, and setup health are computed by Kairo's multi-factor decision engine — it scores each category of evidence (trend, momentum, structure, volume, volatility{data.scope === 'overall' ? ', fundamentals' : ''}) and combines them, so no single indicator decides the call. {data.scope === 'overall' ? 'This is an overall read incorporating available fundamentals.' : 'This is a TECHNICAL rating — it does not incorporate fundamentals or news.'} Confidence reflects how well the available evidence supports the rating, not a probability that price rises. Educational only — not financial advice.
+            Verdict, evidence strength, risk, and setup health are computed by Kairo's multi-factor decision engine — it scores each category of evidence (trend, momentum, structure, volume, volatility{data.scope === 'overall' ? ', fundamentals' : ''}) and combines them, so no single indicator decides the call. {data.scope === 'overall' ? 'This is an overall read incorporating available fundamentals.' : 'This is a TECHNICAL rating — it does not incorporate fundamentals or news.'} Evidence strength measures how well the available data supports the rating. It is not a probability of a price move or a trade succeeding. Educational only — not financial advice.
           </InfoTooltip>
         </span>
         <div className="flex items-center gap-1.5">
@@ -241,9 +241,10 @@ export default function Recommendation({ data, loading, error, asOf, ticker, onC
         <div className="flex flex-col gap-1.5 sm:gap-2 mb-1 sm:mb-1.5">
           <div className="flex items-baseline gap-1.5">
             <span className="text-2xl sm:text-3xl font-black tabular-nums leading-none" style={{ color: cfg.color }}>{confidence}</span>
-            <span className="text-xs sm:text-sm text-[var(--c-text-faint)] font-medium">% confidence</span>
+            <span className="text-xs sm:text-sm text-[var(--c-text-faint)] font-medium">/ 100</span>
           </div>
-          <div className="w-28 sm:w-36 h-1 bg-[var(--c-chip-bg)] rounded-full overflow-hidden">
+          <span className="text-[11px] text-[var(--c-text-faint)] font-medium">Evidence strength</span>
+          <div aria-hidden="true" className="w-28 sm:w-36 h-1 bg-[var(--c-chip-bg)] rounded-full overflow-hidden">
             <div
               className="h-full rounded-full animate-bar"
               style={{ width: `${confidence}%`, backgroundColor: cfg.bar, transformOrigin: 'left' }}

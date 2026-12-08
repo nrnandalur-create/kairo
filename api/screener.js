@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js'
 import { rateLimit } from '../lib/rateLimit.js'
 import { validateTicker } from '../lib/validate.js'
+import { getCompletedScanCloses, scanMetrics } from '../lib/scanSignals.js'
 import sp500 from '../src/data/sp500.json' with { type: 'json' }
 
 const AV_BASE = 'https://www.alphavantage.co/query'
@@ -114,33 +115,36 @@ async function getYahoo() {
   return _yahoo
 }
 
-async function fetchYahooCloses(sym) {
+async function fetchYahooCloses(sym, asOf) {
   try {
     const yf = await getYahoo()
     const since = new Date(Date.now() - 365 * 86_400_000)
     let bars = null
+    let regularEnd
     if (typeof yf.chart === 'function') {
       try {
         const r = await yf.chart(sym, { period1: since, interval: '1d' })
         bars = r?.quotes ?? null
+        const periodEnd = r?.meta?.currentTradingPeriod?.regular?.end
+        regularEnd = periodEnd instanceof Date ? +periodEnd / 1000 : periodEnd
       } catch { /* try legacy */ }
     }
     if (!bars && typeof yf.historical === 'function') {
       bars = await yf.historical(sym, { period1: since, interval: '1d' })
     }
     if (!Array.isArray(bars) || !bars.length) return null
-    return bars.filter(b => b && b.date && b.close != null).map(b => b.close)
+    return getCompletedScanCloses(bars, { asOf, regularEnd })
   } catch {
     return null
   }
 }
 
-async function fetchClosesBatch(tickers, concurrency = 5) {
+async function fetchClosesBatch(tickers, asOf, concurrency = 5) {
   const out = []
   for (let i = 0; i < tickers.length; i += concurrency) {
     const chunk = tickers.slice(i, i + concurrency)
     const results = await Promise.all(
-      chunk.map(async ticker => ({ ticker, closes: await fetchYahooCloses(ticker.replace(/\./g, '-')) }))
+      chunk.map(async ticker => ({ ticker, closes: await fetchYahooCloses(ticker.replace(/\./g, '-'), asOf) }))
     )
     out.push(...results)
   }
@@ -192,28 +196,32 @@ async function handleScanTick(req, res, supabase) {
   }
 
   const batch = sp500.slice(job.cursor, job.cursor + SCAN_BATCH_SIZE)
-  const fetched = await fetchClosesBatch(batch.map(s => s.ticker), 5)
+  const fetched = await fetchClosesBatch(batch.map(s => s.ticker), job.started_at)
   const byTicker = Object.fromEntries(fetched.map(f => [f.ticker, f.closes]))
 
   let batchFailed = 0
   const rows = []
   for (const stock of batch) {
-    const closes = byTicker[stock.ticker]
-    const rsi = closes ? calcRSI(closes) : null
-    if (rsi == null) { batchFailed++; continue }
+    const metrics = scanMetrics(byTicker[stock.ticker] ?? [], calcRSI)
+    if (!metrics) { batchFailed++; continue }
     rows.push({
       job_id: job.id,
       scan_date: job.scan_date,
       ticker: stock.ticker,
       company_name: stock.name,
       sector: stock.sector,
-      price: closes[closes.length - 1],
-      rsi,
+      ...metrics,
     })
   }
 
   if (rows.length) {
-    const { error: upsertErr } = await supabase.from('scan_results').upsert(rows, { onConflict: 'scan_date,ticker' })
+    const conflict = { onConflict: 'scan_date,ticker' }
+    let { error: upsertErr } = await supabase.from('scan_results').upsert(rows, conflict)
+    if (upsertErr?.code === 'PGRST204' && /candle_date|previous_price|previous_rsi/.test(upsertErr.message ?? '')) {
+      const legacy = rows.map(({ job_id, scan_date, ticker, company_name, sector, price, rsi }) =>
+        ({ job_id, scan_date, ticker, company_name, sector, price, rsi }))
+      ;({ error: upsertErr } = await supabase.from('scan_results').upsert(legacy, conflict))
+    }
     if (upsertErr) { res.status(500).json({ error: `Failed to store batch: ${upsertErr.message}` }); return }
   }
 
@@ -222,7 +230,7 @@ async function handleScanTick(req, res, supabase) {
   const newFailed = job.failed_count + batchFailed
   const done = newCursor >= sp500.length
 
-  await supabase
+  const { error: updateErr } = await supabase
     .from('scan_jobs')
     .update({
       cursor: newCursor,
@@ -232,6 +240,7 @@ async function handleScanTick(req, res, supabase) {
       completed_at: done ? new Date().toISOString() : null,
     })
     .eq('id', job.id)
+  if (updateErr) { res.status(500).json({ error: 'Failed to update scan progress' }); return }
 
   res.status(200).json({ status: done ? 'done' : 'running', processed: newProcessed, total: sp500.length, failedCount: newFailed })
 }

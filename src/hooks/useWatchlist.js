@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { supabase } from '../lib/supabase'
 
 // ─── localStorage migration ──────────────────────────────────────────────────
@@ -38,27 +38,53 @@ async function migrateFromLocalStorage(userId) {
 
 // ─── hook ────────────────────────────────────────────────────────────────────
 export function useWatchlist(userId) {
-  const [watchlist, setWatchlist]   = useState([])
-  const [loading, setLoading]       = useState(true)
+  const [snapshot, setSnapshot] = useState({ userId: null, rows: [], error: null })
+  const requestRef = useRef(0)
+  const activeUserRef = useRef(null)
 
-  // Fetch watchlist from Supabase
   const fetchWatchlist = useCallback(async () => {
-    if (!userId) { setWatchlist([]); setLoading(false); return }
-
-    const { data, error } = await supabase
-      .from('watchlists')
-      .select('*')
-      .eq('user_id', userId)
-      .order('added_at', { ascending: true })
-
-    if (!error) setWatchlist(data ?? [])
-    setLoading(false)
+    if (!userId || activeUserRef.current !== userId) return
+    const request = ++requestRef.current
+    let data, error
+    try {
+      const result = await supabase
+        .from('watchlists')
+        .select('*')
+        .eq('user_id', userId)
+        .order('added_at', { ascending: true })
+      ;({ data, error } = result)
+    } catch (err) {
+      error = err
+    }
+    if (request !== requestRef.current || activeUserRef.current !== userId) return
+    setSnapshot({ userId, rows: error ? [] : data ?? [], error: error ?? null })
   }, [userId])
 
   useEffect(() => {
-    if (!userId) return
-    migrateFromLocalStorage(userId).then(fetchWatchlist)
+    activeUserRef.current = userId ?? null
+    let cancelled = false
+    if (userId) {
+      // A storage restriction must not block reading the server-side list.
+      migrateFromLocalStorage(userId)
+        .catch(() => {})
+        .finally(() => { if (!cancelled) fetchWatchlist() })
+    }
+    return () => {
+      cancelled = true
+      activeUserRef.current = null
+      requestRef.current += 1
+    }
   }, [userId, fetchWatchlist])
+
+  const setWatchlist = useCallback(update => {
+    if (activeUserRef.current !== userId) return
+    setSnapshot(prev => prev.userId === userId && !prev.error ? { ...prev, rows: update(prev.rows) } : prev)
+  }, [userId])
+
+  const ownsSnapshot = !!userId && snapshot.userId === userId
+  const watchlist = ownsSnapshot ? snapshot.rows : []
+  const loading = !!userId && !ownsSnapshot
+  const error = ownsSnapshot ? snapshot.error : null
 
   const addTicker = useCallback(async (ticker, note = null) => {
     if (!userId) return
@@ -74,7 +100,7 @@ export function useWatchlist(userId) {
       return exists ? prev : [...prev, data]
     })
     return { error }
-  }, [userId])
+  }, [userId, setWatchlist])
 
   const removeTicker = useCallback(async (ticker) => {
     if (!userId) return
@@ -86,7 +112,7 @@ export function useWatchlist(userId) {
 
     if (!error) setWatchlist(prev => prev.filter(w => w.ticker !== ticker.toUpperCase()))
     return { error }
-  }, [userId])
+  }, [userId, setWatchlist])
 
   const updateNote = useCallback(async (ticker, note) => {
     if (!userId) return
@@ -100,7 +126,7 @@ export function useWatchlist(userId) {
       prev.map(w => w.ticker === ticker.toUpperCase() ? { ...w, note } : w)
     )
     return { error }
-  }, [userId])
+  }, [userId, setWatchlist])
 
   const setAlert = useCallback(async (ticker, alertPrice, alertDirection, emailAlerts = false) => {
     if (!userId) return
@@ -124,7 +150,7 @@ export function useWatchlist(userId) {
       )
     )
     return { error }
-  }, [userId])
+  }, [userId, setWatchlist])
 
-  return { watchlist, loading, addTicker, removeTicker, updateNote, setAlert, refetch: fetchWatchlist }
+  return { watchlist, loading, error, addTicker, removeTicker, updateNote, setAlert, refetch: fetchWatchlist }
 }

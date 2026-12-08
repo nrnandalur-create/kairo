@@ -1,5 +1,4 @@
 import { useState, useEffect, useRef } from 'react'
-import { fetchWatchlistQuotes } from '../services/watchlistQuotes'
 import { downloadCsv } from '../utils/csv'
 
 function fmtPrice(n) {
@@ -296,28 +295,7 @@ function WatchlistTile({
 }
 
 // ── Watchlist ──────────────────────────────────────────────────────────────────
-export default function Watchlist({ rows = [], onSelect, onRemove, onNoteUpdate, onAlertUpdate }) {
-  const [quotes,  setQuotes]  = useState([])
-  const [loading, setLoading] = useState(false)
-  const tickers   = rows.map(r => r.ticker)
-  const tickerKey = tickers.join(',')
-
-  useEffect(() => {
-    if (!tickers.length) return
-    setLoading(true)
-    fetchWatchlistQuotes(tickers)
-      .then(setQuotes)
-      .catch(() => {})
-      .finally(() => setLoading(false))
-
-    const id = setInterval(() => {
-      fetchWatchlistQuotes(tickers).then(setQuotes).catch(() => {})
-    }, 60_000)
-
-    return () => clearInterval(id)
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tickerKey])
-
+export default function Watchlist({ rows = [], quotes = [], loading = false, onSelect, onRemove, onNoteUpdate, onAlertUpdate }) {
   if (!rows.length) return (
     <div className="w-full flex flex-col gap-3 animate-enter">
       <span className="text-[11px] font-semibold text-[var(--c-text-faint)] uppercase tracking-[0.12em]">My Watchlist</span>

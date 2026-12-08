@@ -14,6 +14,8 @@ import CoveredCallScanner from './components/CoveredCallScanner'
 import NewsFeed from './components/NewsFeed'
 import MarketPulse from './components/MarketPulse'
 import Watchlist from './components/Watchlist'
+import WatchlistBriefing from './components/WatchlistBriefing'
+import { useWatchlistBriefing } from './hooks/useWatchlistBriefing'
 // Heavy modals — code-split, only fetched on first open
 const Screener     = lazy(() => import('./components/Screener'))
 const Portfolio    = lazy(() => import('./components/Portfolio'))
@@ -154,7 +156,10 @@ export default function App() {
     quota.registerVerdictReveal()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [aiData?.verdict, ticker, isPro, quota.date])
-  const { watchlist: watchlistRows, addTicker, removeTicker, updateNote, setAlert: setWatchlistAlert } = useWatchlist(user?.id)
+  const {
+    watchlist: watchlistRows, loading: watchlistLoading, error: watchlistError,
+    addTicker, removeTicker, updateNote, setAlert: setWatchlistAlert,
+  } = useWatchlist(user?.id)
   const [recentTickers, setRecentTickers] = useState(() => {
     try { return JSON.parse(localStorage.getItem('kairo_recent') ?? '[]') }
     catch { return [] }
@@ -375,6 +380,8 @@ export default function App() {
   }
 
   const hasData  = !!marketData
+  const { quotes: watchlistQuotes, earnings: watchlistEarnings } =
+    useWatchlistBriefing(watchlistRows, !!user && !hasData && !isLoading)
 
   const handleHome = () => {
     setTicker(null)
@@ -726,7 +733,18 @@ export default function App() {
           </div>
         )}
 
-        {/* ── Signed-in front door: Morning Brief FIRST, then a compact
+        {!hasData && !isLoading && user && (
+          <WatchlistBriefing
+            rows={watchlistRows}
+            watchlistLoading={watchlistLoading}
+            watchlistError={watchlistError}
+            quotes={watchlistQuotes}
+            calendar={watchlistEarnings}
+            onSelect={handleSearch}
+          />
+        )}
+
+        {/* ── Keep the narrative Morning Brief below the watchlist snapshot, then a compact
              search strip so the user can jump straight into any ticker.
              Both hide when the brief is closed — the hero above covers the
              landing + search in that state. */}
@@ -788,9 +806,11 @@ export default function App() {
         )}
 
         {/* Watchlist — visible on landing only, above market pulse */}
-        {!hasData && !isLoading && (
+        {!hasData && !isLoading && !watchlistLoading && !watchlistError && (
           <Watchlist
             rows={watchlistRows}
+            quotes={watchlistQuotes.data ?? []}
+            loading={watchlistQuotes.status === 'loading'}
             onSelect={handleSearch}
             onRemove={removeTicker}
             onNoteUpdate={updateNote}
