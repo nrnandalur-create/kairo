@@ -34,7 +34,7 @@ export default function WorkspaceIntro({ guest, recentTickers, onSearch, onScan,
       </div>
       <aside className="k-intro-tools" aria-label="Research shortcuts">
         <p>Research tools</p>
-        <ToolLink number="01" title="RSI Scan" detail="Find oversold and rebounding stocks" onClick={onScan} />
+        <ToolLink number="01" title="Stock Scanner" detail="Build and save S&P 500 scans" onClick={onScan} />
         <ToolLink number="02" title="Track Record" detail="Compare logged verdicts with SPY" onClick={onTrack} />
       </aside>
     </section>

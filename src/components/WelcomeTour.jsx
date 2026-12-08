@@ -18,7 +18,7 @@ const STEPS = [
   {
     eyebrow: 'Step 2 of 4',
     title: 'Press ⌘K anywhere',
-    body: 'The command palette gives you fast jump to ~170 tickers, your recent searches, and major sections (Screener, Portfolio, Sectors, Compare).',
+    body: 'The command palette gives you fast jump to ~170 tickers, your recent searches, and major sections (Scanner, Portfolio, Sectors, Compare).',
     glyph: (
       <span className="font-mono text-xl font-black tracking-tight">⌘K</span>
     ),

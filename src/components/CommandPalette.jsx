@@ -259,7 +259,7 @@ const SECTIONS = [
   { key: 'discover',  label: 'Open Setup Feed',     sub: 'Today\'s AI-curated trading setups',      jump: 'discover' },
   { key: 'paper',     label: 'Open Paper Pit',      sub: 'Virtual trading with AI grading',         jump: 'paper'    },
   { key: 'replay',    label: 'Open Replay',         sub: 'Your verdict history on this ticker',     jump: 'replay'   },
-  { key: 'screener',  label: 'Open Screener',  sub: 'Filter and rank stocks',          jump: 'screener'  },
+  { key: 'screener',  label: 'Open Stock Scanner', sub: 'Scan the S&P 500 with custom rules', jump: 'scan'  },
   { key: 'portfolio', label: 'Open Portfolio', sub: 'Holdings, returns, AI summary',   jump: 'portfolio' },
   { key: 'sectors',   label: 'Open Sectors',   sub: 'Sector heatmap',                  jump: 'sectors'   },
   { key: 'compare',   label: 'Open Compare',   sub: 'Side-by-side ticker comparison',  jump: 'compare'   },

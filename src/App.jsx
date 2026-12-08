@@ -21,7 +21,6 @@ import SavedScanDigest from './components/SavedScanDigest'
 import EarningsReactions from './components/EarningsReactions'
 import { useWatchlistBriefing } from './hooks/useWatchlistBriefing'
 // Heavy modals — code-split, only fetched on first open
-const Screener     = lazy(() => import('./components/Screener'))
 const Portfolio    = lazy(() => import('./components/Portfolio'))
 const Scan         = lazy(() => import('./components/Scan'))
 import PriceAlertForm from './components/PriceAlertForm'
@@ -171,7 +170,6 @@ export default function App() {
   const alerts         = useAlerts()
   const [onboarded, setOnboarded] = useState(() => !!localStorage.getItem('kairo_onboarded'))
   const [tourOpen, setTourOpen] = useState(false)
-  const [screenerOpen,  setScreenerOpen]  = useState(false)
   const [scanOpen,      setScanOpen]      = useState(false)
   const [portfolioOpen, setPortfolioOpen] = useState(false)
   const [sectorsOpen,   setSectorsOpen]   = useState(false)
@@ -517,7 +515,7 @@ export default function App() {
         case 'p': setPortfolioOpen(true); break
         case 's': setSectorsOpen(true);   break
         case 'c': setCompareOpen(true);   break
-        case 'r': setScreenerOpen(true);  break
+        case 'r': setScanOpen(true);  break
         case 'u': setPulseOpen(true);     break
         case 'j': setJournalOpen(true);   break
         case 'd': setDiscoverOpen(true);  break
@@ -541,7 +539,7 @@ export default function App() {
       case 'discover':  setDiscoverOpen(true);    break
       case 'paper':     setPaperOpen(true);       break
       case 'replay':    setReplayOpen(true);      break
-      case 'screener':  setScreenerOpen(true);  break
+      case 'screener':  setScanOpen(true);  break
       case 'scan':      setScanOpen(true);       break
       case 'portfolio': setPortfolioOpen(true); break
       case 'sectors':   setSectorsOpen(true);   break
@@ -556,7 +554,6 @@ export default function App() {
 
   const activeNav = trackRecordOpen ? 'receipts'
     : settingsOpen ? 'settings'
-    : screenerOpen  ? 'screener'
     : scanOpen      ? 'scan'
     : portfolioOpen ? 'portfolio'
     : sectorsOpen   ? 'sectors'
@@ -1029,11 +1026,6 @@ export default function App() {
 
       {/* ── Modals (code-split via React.lazy) ── */}
       {/* Conditional render so each modal's JS chunk is only fetched on first open. */}
-      {screenerOpen && (
-        <Suspense fallback={null}>
-          <Screener open onClose={() => setScreenerOpen(false)} onAnalyze={handleSearch} />
-        </Suspense>
-      )}
       {scanOpen && (
         <Suspense fallback={null}>
           <Scan open onClose={() => setScanOpen(false)} onAnalyze={handleSearch} userId={user?.id} />

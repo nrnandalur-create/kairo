@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js'
 import { rateLimit } from '../lib/rateLimit.js'
 import { validateTicker } from '../lib/validate.js'
 import { getCompletedScanCloses, scanMetrics } from '../lib/scanSignals.js'
+import { scannerRow, SCANNER_BATCH_SIZE } from '../lib/scannerSnapshots.js'
 import { handleSavedScans } from '../lib/savedScans.js'
 import sp500 from '../src/data/sp500.json' with { type: 'json' }
 
@@ -114,12 +115,12 @@ async function getYahoo(scheduled = false) {
   const { default: YahooFinance } = await import('yahoo-finance2')
   const suppressNotices = ['yahooSurvey', 'ripHistorical']
   if (scheduled) return (_scheduledYahoo ??= new YahooFinance({
-    suppressNotices, queue: { concurrency: 12, timeout: 2500 }, versionCheck: false,
+    suppressNotices, queue: { concurrency: 12 }, versionCheck: false,
   }))
   return (_yahoo ??= new YahooFinance({ suppressNotices }))
 }
 
-async function fetchYahooCloses(sym, asOf, scheduled = false, signal) {
+async function fetchYahooCloses(sym, asOf, scheduled = false, signal, includeVolume = false) {
   try {
     const yf = await getYahoo(scheduled)
     const since = new Date(Date.now() - 365 * 86_400_000)
@@ -129,7 +130,7 @@ async function fetchYahooCloses(sym, asOf, scheduled = false, signal) {
       try {
         const query = { period1: since, interval: '1d' }
         const r = scheduled
-          ? await yf.chart(sym, query, { fetchOptions: { signal: AbortSignal.any([signal, AbortSignal.timeout(2400)]) } })
+          ? await yf.chart(sym, query, { fetchOptions: { signal: AbortSignal.any([signal, AbortSignal.timeout(includeVolume ? 5500 : 4000)]) } })
           : await yf.chart(sym, query)
         bars = r?.quotes ?? null
         const periodEnd = r?.meta?.currentTradingPeriod?.regular?.end
@@ -140,19 +141,19 @@ async function fetchYahooCloses(sym, asOf, scheduled = false, signal) {
       bars = await yf.historical(sym, { period1: since, interval: '1d' })
     }
     if (!Array.isArray(bars) || !bars.length) return null
-    return getCompletedScanCloses(bars, { asOf, regularEnd })
+    return getCompletedScanCloses(bars, { asOf, regularEnd, includeVolume })
   } catch {
     return null
   }
 }
 
-async function fetchClosesBatch(tickers, asOf, concurrency = 5, scheduled = false, signal) {
+async function fetchClosesBatch(tickers, asOf, concurrency = 5, scheduled = false, signal, includeVolume = false) {
   const out = []
   for (let i = 0; i < tickers.length; i += concurrency) {
     if (signal?.aborted) break
     const chunk = tickers.slice(i, i + concurrency)
     const results = await Promise.all(
-      chunk.map(async ticker => ({ ticker, closes: await fetchYahooCloses(ticker.replace(/\./g, '-'), asOf, scheduled, signal) }))
+      chunk.map(async ticker => ({ ticker, closes: await fetchYahooCloses(ticker.replace(/\./g, '-'), asOf, scheduled, signal, includeVolume) }))
     )
     out.push(...results)
   }
@@ -265,8 +266,66 @@ export async function collectScheduledScan(asOf, signal) {
   })
 }
 
+const newYorkDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' })
+const dayMs = 86400000
+
+async function scannerEarnings(now) {
+  const apiKey = process.env.FINNHUB_API_KEY
+  if (!apiKey) return null
+  const from = newYorkDay.format(now)
+  const to = new Date(Date.parse(from + 'T00:00:00Z') + 6 * dayMs).toISOString().slice(0, 10)
+  try {
+    const r = await fetch(`https://finnhub.io/api/v1/calendar/earnings?from=${from}&to=${to}&token=${apiKey}`, { signal: AbortSignal.timeout(3000) })
+    if (!r.ok) return null
+    const data = await r.json()
+    if (!Array.isArray(data?.earningsCalendar)) return null
+    const tickers = new Set(sp500.map(x => x.ticker.replace('-', '.')))
+    return { from, to, symbols: [...new Set(data.earningsCalendar
+      .filter(x => typeof x?.symbol === 'string' && x.date >= from && x.date <= to)
+      .map(x => x.symbol.toUpperCase().replace('-', '.')).filter(x => tickers.has(x)))] }
+  } catch { return null }
+}
+
+async function handleWorkbench(req, res) {
+  if (req.method !== 'GET') return res.status(405).end()
+  const now = new Date()
+  if (req.query.type === 'workbench-session') {
+    const [bars, earnings] = await Promise.all([
+      fetchYahooCloses('SPY', now, true, AbortSignal.timeout(8500), true),
+      scannerEarnings(now),
+    ])
+    const session = bars?.at(-1)?.date
+    if (!session) return res.status(503).json({ error: 'Could not confirm the latest completed market session. Try again shortly.' })
+    res.setHeader('Cache-Control', 's-maxage=60')
+    return res.json({ session, earnings, total: sp500.length, batches: Math.ceil(sp500.length / SCANNER_BATCH_SIZE) })
+  }
+
+  const { session, chunk } = req.query
+  if (typeof session !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(session) ||
+      typeof chunk !== 'string' || !/^\d{1,2}$/.test(chunk)) return res.status(400).json({ error: 'Invalid scan batch' })
+  const index = Number(chunk)
+  if (String(index) !== chunk || Number.isNaN(Date.parse(session + 'T00:00:00Z')) ||
+      new Date(session + 'T00:00:00Z').toISOString().slice(0, 10) !== session) {
+    return res.status(400).json({ error: 'Invalid scan batch' })
+  }
+  const today = newYorkDay.format(now)
+  const oldest = new Date(Date.parse(today + 'T00:00:00Z') - 4 * dayMs).toISOString().slice(0, 10)
+  if (index >= Math.ceil(sp500.length / SCANNER_BATCH_SIZE) || session > today || session < oldest) {
+    return res.status(400).json({ error: 'Scan batch outside the supported session or universe' })
+  }
+  const stocks = sp500.slice(index * SCANNER_BATCH_SIZE, (index + 1) * SCANNER_BATCH_SIZE)
+  const fetched = await fetchClosesBatch(stocks.map(stock => stock.ticker), now, 7, true, AbortSignal.timeout(23000), true)
+  const byTicker = new Map(fetched.map(x => [x.ticker, x.closes]))
+  const rows = stocks.map(stock => scannerRow(byTicker.get(stock.ticker) ?? [], stock, calcRSI, session)).filter(Boolean)
+  if (!rows.length) return res.status(503).json({ error: 'No usable completed-session data for this batch' })
+  if (rows.length >= stocks.length * 0.85) res.setHeader('Cache-Control', 's-maxage=900, stale-while-revalidate=3600')
+  return res.json({ session, rows, processed: stocks.length })
+}
+
 export default async function handler(req, res) {
   if (!rateLimit(req, res)) return
+
+  if (req.query?.type === 'workbench-session' || req.query?.type === 'workbench-batch') return handleWorkbench(req, res)
 
   if (req.query?.type === 'saved-scans') return handleSavedScans(req, res)
 

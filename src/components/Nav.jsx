@@ -10,13 +10,6 @@ function HomeIcon() {
   )
 }
 
-function ScreenerIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <path d="M1.5 3.5h13M4 8h8M6.5 12.5h3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
-    </svg>
-  )
-}
 
 function PortfolioIcon() {
   return (
@@ -93,8 +86,8 @@ function MoreIcon() {
 
 const GROUPS = [
   { label: 'Research', items: [
-    ['home', 'Overview', HomeIcon], ['scan', 'RSI Scan', ScanIcon],
-    ['screener', 'Screener', ScreenerIcon], ['compare', 'Compare', CompareIcon],
+    ['home', 'Overview', HomeIcon], ['scan', 'Scanner', ScanIcon],
+    ['compare', 'Compare', CompareIcon],
     ['sectors', 'Sectors', SectorsIcon], ['news', 'News', NewsIcon],
   ] },
   { label: 'Monitor', items: [

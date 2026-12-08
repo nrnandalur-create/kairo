@@ -4,7 +4,7 @@ import { SCAN_PRESETS } from '../../lib/savedScanFilters.js'
 
 const secondary = 'min-h-9 rounded-lg border border-[var(--c-border)] px-3 py-1.5 text-xs font-semibold text-[var(--c-text-muted)] hover:text-[var(--c-text)] disabled:opacity-50'
 
-export default function SavedScansPanel({ userId, preset, sector, onActivate }) {
+export default function SavedScansPanel({ userId, preset, sector, onActivate, allowSave = true }) {
   const [state, setState] = useState(null)
   const [name, setName] = useState('')
   const [alerts, setAlerts] = useState(false)
@@ -44,7 +44,7 @@ export default function SavedScansPanel({ userId, preset, sector, onActivate }) 
   return (
     <details className="mb-4 rounded-xl border border-[var(--c-border)] bg-[var(--c-input-bg)]">
       <summary className="cursor-pointer px-3 py-3 text-sm font-semibold text-[var(--c-text)]">
-        Saved scans{scans.length > 0 ? ` (${scans.length})` : ''}
+        Synced preset scans{scans.length > 0 ? ` (${scans.length})` : ''}
       </summary>
       <div className="flex flex-col gap-3 px-3 pb-3">
         {error && <p role="alert" className="text-xs text-[var(--c-text-muted)]">
@@ -72,7 +72,7 @@ export default function SavedScansPanel({ userId, preset, sector, onActivate }) 
             </li>
           ))}
         </ul>}
-        {data && !atLimit && <form onSubmit={event => {
+        {data && !atLimit && allowSave && <form onSubmit={event => {
           event.preventDefault()
           if (!busy && name.trim()) mutate('POST', { name, preset, sector, alertsEnabled: alerts })
         }} className="space-y-2">
@@ -88,6 +88,7 @@ export default function SavedScansPanel({ userId, preset, sector, onActivate }) 
           </label>}
           <button type="submit" disabled={busy || !name.trim()} className={secondary}>Save current filters</button>
         </form>}
+        {!allowSave && <p className="text-xs text-[var(--c-text-muted)]">Only the two standard setups can sync or send Home alerts. Save custom rules under Custom scans on this device.</p>}
         {data && !data.isPro && <p className="text-xs text-[var(--c-text-muted)]">
           Free includes one saved scan. <a href="/pricing" className="underline">Kairo Pro</a> adds more scans and new-match alerts.
         </p>}
