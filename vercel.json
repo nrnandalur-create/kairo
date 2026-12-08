@@ -2,6 +2,9 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "framework": "vite",
+  "redirects": [
+    {"source":"/:path((?!api(?:/|$)|\\.well-known(?:/|$)).*)","has":[{"type":"host","value":"kairo-iota-red\\.vercel\\.app"}],"destination":"https://www.kairo-investing.com/:path","permanent":true}
+  ],
   "rewrites": [
     { "source": "/api/webhooks/stripe", "destination": "/api/stripe?action=webhook" },
     { "source": "/(.*)", "destination": "/index.html" }
