@@ -178,6 +178,13 @@ export default function Scan({ open, onClose, onAnalyze }) {
     () => results.filter(row => (!sector || row.sector === sector) && matchesScanPreset(row, preset)),
     [results, sector, preset]
   )
+  useEffect(() => {
+    if (!open) return
+    const closeOnEscape = event => { if (event.key === 'Escape') onClose() }
+    window.addEventListener('keydown', closeOnEscape)
+    return () => window.removeEventListener('keydown', closeOnEscape)
+  }, [open, onClose])
+
   const rebounding = preset === 'rebounding'
   const hasReboundSnapshot = results.some(row => Boolean(row.candle_date))
   const coverage = results.filter(row => Number.isFinite(row.previous_rsi) && Number.isFinite(row.previous_price)).length
@@ -195,24 +202,25 @@ export default function Scan({ open, onClose, onAnalyze }) {
         onClick={onClose}
       />
       <div
-        role="dialog" aria-modal="true" aria-label="S&P 500 RSI Scan"
+        role="dialog" aria-modal="true" aria-labelledby="rsi-scan-title"
         className={`w-full max-w-xl h-full bg-[var(--c-card)] border-l border-[var(--c-border-strong)] shadow-[-16px_0_48px_-8px_rgba(0,0,0,0.6)] flex flex-col overflow-hidden transition-transform duration-200 ease-out ${mounted ? 'translate-x-0' : 'translate-x-full'}`}
       >
 
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--c-border)] shrink-0">
-          <div>
-            <span className="text-[11px] font-semibold text-[var(--c-text-faint)] uppercase tracking-[0.12em]">S&P 500 RSI Scan</span>
+        <div className="flex items-center justify-between gap-2 px-4 sm:px-6 py-3 border-b border-[var(--c-border)] shrink-0">
+          <div className="k-dialog-heading">
+            <p>S&amp;P 500</p>
+            <h2 id="rsi-scan-title">RSI Scan</h2>
           </div>
           <div className="flex items-center gap-3">
             <button
               onClick={() => runScan(hasScannedToday)}
               disabled={status === 'running' || status === 'loading'}
-              className="text-[11px] font-semibold px-3 py-1.5 rounded-lg bg-[#22B585] text-white hover:bg-[#27c490] active:scale-[0.97] transition-all duration-150 cursor-pointer disabled:opacity-50 disabled:cursor-default"
+              className="text-[11px] font-semibold px-3 py-1.5 min-h-10 rounded-lg bg-[#22B585] k-primary hover:bg-[#27c490] active:scale-[0.97] transition-all duration-150 cursor-pointer disabled:opacity-50 disabled:cursor-default"
             >
               {status === 'running' ? 'Scanning…' : hasScannedToday ? 'Force Refresh' : 'Scan Now'}
             </button>
-            <button onClick={onClose} aria-label="Close scanner" className="text-[var(--c-text-faint)] hover:text-[var(--c-text)] transition-colors p-1">
+            <button onClick={onClose} aria-label="Close scanner" className="k-close">
               <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
                 <path d="M12 4L4 12M4 4l8 8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
               </svg>
@@ -220,13 +228,13 @@ export default function Scan({ open, onClose, onAnalyze }) {
           </div>
         </div>
 
-        <div className="px-6 py-3 flex flex-col gap-2 border-b border-[var(--c-border)] shrink-0">
+        <div className="px-4 sm:px-6 py-3 flex flex-col gap-2 border-b border-[var(--c-border)] shrink-0">
           <div className="flex flex-wrap gap-1.5" role="group" aria-label="Scan preset">
             {PRESETS.map(option => (
               <button key={option.id} type="button" aria-pressed={preset === option.id}
                 onClick={() => setPreset(option.id)}
-                className={`text-[11px] font-semibold px-3 py-1.5 rounded-lg border transition-colors ${preset === option.id
-                  ? 'bg-[#22B585] text-white border-[#22B585]'
+                className={`text-[11px] font-semibold min-h-10 px-3 py-1.5 rounded-lg border transition-colors cursor-pointer ${preset === option.id
+                  ? 'bg-[var(--k-wash)] text-[var(--k-accent)] border-[var(--k-panel-edge)]'
                   : 'bg-[var(--c-input-bg)] text-[var(--c-text-faint)] border-[var(--c-border)] hover:text-[var(--c-text)]'}`}>
                 {option.name}
               </button>
@@ -237,38 +245,20 @@ export default function Scan({ open, onClose, onAnalyze }) {
           </p>
         </div>
 
-        {/* Sector filter */}
-        <div className="px-6 py-4 flex flex-col gap-2 border-b border-[var(--c-border)] shrink-0">
-          <p className="text-[9px] font-bold text-[var(--c-text-faint)] uppercase tracking-widest">Sector</p>
-          <div className="flex flex-wrap gap-1.5">
-            <button
-              onClick={() => setSector(null)} aria-pressed={sector === null}
-              className={`text-[11px] font-semibold px-3 py-1.5 rounded-lg border transition-all duration-150 cursor-pointer ${
-                sector === null
-                  ? 'bg-[#22B585] text-white border-[#22B585]'
-                  : 'bg-[var(--c-input-bg)] text-[var(--c-text-faint)] border-[var(--c-border)] hover:border-[var(--c-border-strong)] hover:text-[var(--c-text)]'
-              }`}
-            >
-              All
-            </button>
-            {SECTORS.map(s => (
-              <button
-                key={s}
-                onClick={() => setSector(s)} aria-pressed={sector === s}
-                className={`text-[11px] font-semibold px-3 py-1.5 rounded-lg border transition-all duration-150 cursor-pointer ${
-                  sector === s
-                    ? 'bg-[#22B585] text-white border-[#22B585]'
-                    : 'bg-[var(--c-input-bg)] text-[var(--c-text-faint)] border-[var(--c-border)] hover:border-[var(--c-border-strong)] hover:text-[var(--c-text)]'
-                }`}
-              >
-                {s}
-              </button>
-            ))}
-          </div>
-        </div>
+        <label className="px-4 sm:px-6 py-3 flex items-center gap-3 border-b border-[var(--c-border)] shrink-0">
+          <span className="text-xs font-semibold text-[var(--c-text-muted)]">Sector</span>
+          <select
+            value={sector ?? ''}
+            onChange={event => setSector(event.target.value || null)}
+            className="min-h-11 min-w-0 flex-1 sm:flex-none rounded-lg border border-[var(--c-input-border)] bg-[var(--c-input-bg)] px-3 text-sm text-[var(--c-text)] focus-visible:border-[var(--k-accent)]"
+          >
+            <option value="">All sectors</option>
+            {SECTORS.map(name => <option key={name} value={name}>{name}</option>)}
+          </select>
+        </label>
 
         {/* Results */}
-        <div className="flex-1 overflow-y-auto px-6 py-4">
+        <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-4">
           <div aria-live="polite" className="flex items-center justify-between mb-3 min-h-[18px]">
             {status === 'running' ? (
               <div className="flex items-center gap-1.5">

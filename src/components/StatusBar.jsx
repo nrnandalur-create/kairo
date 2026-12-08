@@ -2,7 +2,7 @@ import MarketStatusPill from './MarketStatusPill'
 import DataTimestamp from './DataTimestamp'
 
 // Sticky bottom bar — visible on lg+ only (mobile uses the bottom nav).
-// Aligned with the main content area (left-[60px] to clear the sidebar).
+// Aligned with the main content area (left-[var(--k-rail-width)] to clear the sidebar).
 //
 // Shows, left → right:
 //   ▸ current ticker chip (or "—" when none searched)
@@ -12,7 +12,7 @@ import DataTimestamp from './DataTimestamp'
 //   ▸ ⌘K hint to open the command palette
 export default function StatusBar({ ticker, asOf, onOpenPalette }) {
   return (
-    <div data-statusbar className="glass hidden lg:flex fixed bottom-0 left-[60px] right-0 h-9 z-30 items-center gap-3 px-4 pointer-events-auto" style={{ borderTop: '1px solid rgba(255,255,255,0.05)', borderBottom: 'none', borderLeft: 'none', borderRight: 'none', transition: 'left 200ms ease-out, background 200ms ease' }}>
+    <div data-statusbar className="glass hidden lg:flex fixed bottom-0 left-[var(--k-rail-width)] right-0 h-9 z-30 items-center gap-3 px-4 pointer-events-auto" style={{ borderTop: '1px solid rgba(255,255,255,0.05)', borderBottom: 'none', borderLeft: 'none', borderRight: 'none', transition: 'background 200ms ease' }}>
       {/* Ticker chip */}
       <span className="font-mono text-[11px] font-bold tracking-[0.12em] text-[var(--c-text)] tabular-nums">
         {ticker ?? '—'}

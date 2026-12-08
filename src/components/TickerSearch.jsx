@@ -84,23 +84,28 @@ export default function TickerSearch({ onSearch, loading }) {
     <form
       ref={containerRef}
       onSubmit={handleSubmit}
-      className="relative flex gap-2 w-full max-w-sm"
+      className="k-ticker-search relative flex gap-2 w-full max-w-sm"
     >
-      <div className="relative flex-1">
+      <div className="relative flex-1 min-w-0">
+        <svg className="k-search-icon" width="17" height="17" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <circle cx="7" cy="7" r="4.25" stroke="currentColor" strokeWidth="1.4" />
+          <path d="m10.2 10.2 3 3" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+        </svg>
         <input
           type="text"
           value={value}
           onChange={e => setValue(e.target.value)}
           onKeyDown={handleKeyDown}
           onFocus={() => results.length && setOpen(true)}
-          placeholder="Ticker or company name"
+          placeholder="Ticker or company"
+          aria-label="Ticker or company name"
           disabled={loading}
           autoComplete="off"
           autoCorrect="off"
           spellCheck={false}
           enterKeyHint="search"
           inputMode="search"
-          className="w-full bg-[var(--c-input-bg)] border border-[var(--c-input-border)] rounded-xl px-4 py-2.5 text-base sm:text-sm text-[var(--c-text)] placeholder-[var(--c-input-placeholder)] outline-none transition-all duration-200 focus:border-[#22B585] focus:bg-[var(--c-input-bg)] focus:shadow-[0_0_0_3px_rgba(29,158,117,0.12)] disabled:opacity-40 disabled:cursor-not-allowed"
+          className="k-search-input w-full bg-[var(--c-input-bg)] border border-[var(--c-input-border)] rounded-xl px-4 py-2.5 text-base sm:text-sm text-[var(--c-text)] placeholder-[var(--c-input-placeholder)] outline-none transition-all duration-200 focus:border-[#22B585] focus:bg-[var(--c-input-bg)] focus:shadow-[0_0_0_3px_rgba(29,158,117,0.12)] disabled:opacity-40 disabled:cursor-not-allowed"
         />
 
         {/* Dropdown */}
@@ -138,7 +143,7 @@ export default function TickerSearch({ onSearch, loading }) {
       <button
         type="submit"
         disabled={loading || !value.trim()}
-        className="bg-[#22B585] hover:bg-[#2BC093] active:scale-[0.96] active:bg-[#178f68] disabled:opacity-35 disabled:cursor-not-allowed text-white font-semibold text-sm px-5 py-2.5 rounded-xl transition-all duration-150 cursor-pointer select-none whitespace-nowrap"
+        className="k-primary bg-[#22B585] hover:bg-[#2BC093] active:scale-[0.96] active:bg-[#178f68] disabled:opacity-35 disabled:cursor-not-allowed text-white font-semibold text-sm px-5 py-2.5 rounded-xl transition-all duration-150 cursor-pointer select-none whitespace-nowrap"
       >
         {loading ? '…' : 'Analyze'}
       </button>

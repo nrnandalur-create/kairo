@@ -43,7 +43,7 @@ import PriceTargets from './components/PriceTargets'
 import InsiderTrades from './components/InsiderTrades'
 const SectorHeatmap = lazy(() => import('./components/SectorHeatmap'))
 const CompareView   = lazy(() => import('./components/CompareView'))
-import HeroMarketBackdrop from './components/HeroMarketBackdrop'
+import WorkspaceIntro from './components/WorkspaceIntro'
 import MarketStatusPill from './components/MarketStatusPill'
 import AIChat from './components/AIChat'
 import CommandPalette from './components/CommandPalette'
@@ -166,6 +166,7 @@ export default function App() {
   })
   const alerts         = useAlerts()
   const [onboarded, setOnboarded] = useState(() => !!localStorage.getItem('kairo_onboarded'))
+  const [tourOpen, setTourOpen] = useState(false)
   const [screenerOpen,  setScreenerOpen]  = useState(false)
   const [scanOpen,      setScanOpen]      = useState(false)
   const [portfolioOpen, setPortfolioOpen] = useState(false)
@@ -528,13 +529,17 @@ export default function App() {
       case 'portfolio': setPortfolioOpen(true); break
       case 'sectors':   setSectorsOpen(true);   break
       case 'compare':   setCompareOpen(true);   break
+      case 'home':      handleHome();           break
+      case 'settings':  setSettingsOpen(true);  break
       case 'alerts':    handleAlerts();         break
       case 'news':      handleNews();           break
       default:          break
     }
   }
 
-  const activeNav = screenerOpen  ? 'screener'
+  const activeNav = trackRecordOpen ? 'receipts'
+    : settingsOpen ? 'settings'
+    : screenerOpen  ? 'screener'
     : scanOpen      ? 'scan'
     : portfolioOpen ? 'portfolio'
     : sectorsOpen   ? 'sectors'
@@ -574,7 +579,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-[var(--c-bg)] text-[var(--c-text)] flex flex-col lg:pl-[60px] pb-16 lg:pb-9">
+    <div className="k-workspace min-h-screen text-[var(--c-text)] flex flex-col lg:pb-9">
 
       {/* Sticky context rail — slides down on scroll past the MetricsBar.
           Pure presentational; renders nothing when no ticker is loaded. */}
@@ -589,51 +594,40 @@ export default function App() {
         />
       )}
 
-      <Nav
-        activeKey={activeNav}
-        onHome={handleHome}
-        onSettings={() => setSettingsOpen(true)}
-        onScreener={() => setScreenerOpen(true)}
-        onPortfolio={() => setPortfolioOpen(true)}
-        onSectors={() => setSectorsOpen(true)}
-        onCompare={() => setCompareOpen(true)}
-        onAlerts={handleAlerts}
-        onNews={handleNews}
-        onScan={() => setScanOpen(true)}
-      />
+      <Nav activeKey={activeNav} onSelect={handleJumpTo} />
 
       {/* ── Header ── */}
-      <header className="glass sticky top-0 z-20" style={{ borderBottom: '1px solid rgba(255,255,255,0.05)', borderTop: 'none', borderLeft: 'none', borderRight: 'none' }}>
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 py-2.5 sm:py-3 flex items-center gap-2 sm:gap-4 min-w-0">
+      <header className="k-topbar glass sticky top-0 z-20">
+        <div className="k-frame mx-auto flex items-center gap-2 sm:gap-4 min-w-0">
           <button
             onClick={handleHome}
-            className="flex items-center gap-2 sm:gap-3 shrink-0 cursor-pointer group"
+            className="k-wordmark lg:hidden"
             aria-label="Return to homepage"
           >
-            <KairoLogo size={32} />
-            <div className="flex flex-col leading-none">
-              <span className="font-serif font-bold text-[var(--c-text-strong)] text-base sm:text-lg tracking-tight group-hover:text-[var(--c-text)] transition-colors">kairo</span>
-              <span className="text-[8px] text-[var(--c-text-faint)] uppercase tracking-[0.25em] mt-0.5 hidden sm:inline">Know the moment.</span>
-            </div>
+            <span className="k-logo-tile"><KairoLogo size={23} /></span>
+            <span>kairo</span>
           </button>
 
-          <div className="ml-1 sm:ml-3 shrink-0">
+          <span className="k-top-context hidden lg:inline">{hasData ? 'Ticker analysis' : 'Market workspace'}</span>
+          <div className="shrink-0">
             <MarketStatusPill />
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3 ml-auto justify-end min-w-0">
-            {/* Mobile palette entry — gives phones the same Cmd-K trigger desktop has in the StatusBar */}
+            {/* Search and workspace shortcuts stay reachable from every screen. */}
             <button
               type="button"
               onClick={() => palette.setOpen(true)}
               aria-label="Open command palette"
               title="Search ticker or jump to section"
-              className="lg:hidden flex items-center justify-center w-11 h-11 sm:w-9 sm:h-9 rounded-lg border border-[var(--c-border)] text-[var(--c-text-faint)] hover:border-[#22B585]/40 hover:text-[#22B585] transition-colors cursor-pointer shrink-0"
+              className="k-command"
             >
               <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
                 <circle cx="6" cy="6" r="4.5" stroke="currentColor" strokeWidth="1.5" />
                 <path d="M9.5 9.5L12.5 12.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
               </svg>
+              <span className="hidden xl:inline">Quick search</span>
+              <kbd className="hidden xl:inline">⌘ K</kbd>
             </button>
             {hasData && (
               <>
@@ -680,57 +674,18 @@ export default function App() {
       </header>
 
       {/* ── Main ── */}
-      <main id="main-content" tabIndex={-1} className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-4 sm:py-8 flex flex-col gap-3 sm:gap-4">
+      <main id="main-content" tabIndex={-1} className="k-frame k-main flex-1 w-full mx-auto flex flex-col">
 
-        {/* ── Market hero: full brand landing with the animated backdrop ──
-            Anonymous users always see it. Signed-in users see the Morning
-            Brief here instead — UNLESS they've closed it, in which case the
-            hero takes its place rather than leaving that landing unused. */}
-        {!hasData && !isLoading && (!user || userPrefs.briefClosed) && (
-          <div className="relative flex flex-col items-center text-center gap-5 sm:gap-6 pt-6 sm:pt-10 pb-6 animate-fade">
-            <HeroMarketBackdrop />
-            {/* Ambient glow behind logo */}
-            <div className="relative flex items-center justify-center">
-              <div className="absolute w-40 h-40 sm:w-48 sm:h-48 rounded-full bg-[#22B585] opacity-[0.06] blur-3xl pointer-events-none" />
-              <KairoLogo size={60} />
-            </div>
-            <div>
-              <h1 className="font-serif text-3xl sm:text-4xl md:text-5xl font-bold text-[var(--c-text-strong)] tracking-tight mb-2">kairo</h1>
-              <p className="text-[var(--c-text-faint)] tracking-[0.3em] uppercase text-[10px] sm:text-xs">Know the moment.</p>
-            </div>
-            <p className="text-[var(--c-text-faint)] text-[13px] sm:text-sm max-w-xs sm:max-w-sm leading-relaxed px-4 sm:px-0">
-              Real-time market data, interactive charts, technical indicators, and AI-powered analysis — all from a single ticker.
-            </p>
-            <TickerSearch onSearch={handleSearch} loading={isLoading} />
-
-            <div className="flex items-center gap-2 flex-wrap justify-center">
-              <span className="text-[9px] font-semibold text-[var(--c-text-fainter)] uppercase tracking-[0.15em]">Try</span>
-              {['AAPL', 'NVDA', 'SPY'].map(sym => (
-                <button
-                  key={sym}
-                  onClick={() => handleSearch(sym)}
-                  className="text-[11px] font-bold px-2.5 py-1 bg-[var(--c-card)] border border-[var(--c-border)] rounded-lg text-[var(--c-text-faint)] hover:border-[#22B585]/40 hover:text-[#22B585] transition-all duration-150 cursor-pointer"
-                >
-                  {sym}
-                </button>
-              ))}
-            </div>
-
-            {/* Signed-in users who closed the brief get a way back to it. */}
-            {user && userPrefs.briefClosed && (
-              <button
-                type="button"
-                onClick={() => prefs.set('briefClosed', false)}
-                className="mt-1 inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--c-text-faint)] hover:text-[#22B585] transition-colors duration-150 cursor-pointer"
-              >
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <polyline points="9 14 4 9 9 4" />
-                  <path d="M20 20v-7a4 4 0 0 0-4-4H4" />
-                </svg>
-                Show morning brief
-              </button>
-            )}
-          </div>
+        {!hasData && !isLoading && (
+          <WorkspaceIntro
+            guest={!user}
+            onSearch={handleSearch}
+            recentTickers={recentTickers}
+            onScan={() => setScanOpen(true)}
+            onTrack={() => setTrackRecordOpen(true)}
+            onTour={() => setTourOpen(true)}
+            onShowBrief={user && userPrefs.briefClosed ? () => prefs.set('briefClosed', false) : undefined}
+          />
         )}
 
         {!hasData && !isLoading && user && (
@@ -744,35 +699,17 @@ export default function App() {
           />
         )}
 
-        {/* ── Keep the narrative Morning Brief below the watchlist snapshot, then a compact
-             search strip so the user can jump straight into any ticker.
-             Both hide when the brief is closed — the hero above covers the
-             landing + search in that state. */}
         {!hasData && !isLoading && user && !userPrefs.briefClosed && <MorningBrief />}
 
-        {!hasData && !isLoading && user && !userPrefs.briefClosed && (
-          <div className="w-full glass-card rounded-xl p-3 sm:p-4 flex items-center gap-3 flex-wrap animate-enter">
-            <span className="text-[11px] font-semibold text-[var(--c-text-faint)] uppercase tracking-[0.14em] shrink-0">
-              Analyze a ticker
-            </span>
-            <div className="flex-1 min-w-[200px]">
-              <TickerSearch onSearch={handleSearch} loading={isLoading} />
+        {/* Market Pulse dashboard — visible on landing only */}
+        {!hasData && !isLoading && (
+          <section aria-labelledby="market-pulse-heading" className="k-market-section">
+            <div className="k-section-heading">
+              <h2 id="market-pulse-heading">Market pulse</h2>
+              <p>Benchmark ETFs, movers, and market breadth.</p>
             </div>
-            {recentTickers.length > 0 && (
-              <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="text-[9px] font-semibold text-[var(--c-text-fainter)] uppercase tracking-[0.15em]">Recent</span>
-                {recentTickers.slice(0, 4).map(sym => (
-                  <button
-                    key={sym}
-                    onClick={() => handleSearch(sym)}
-                    className="text-[10.5px] font-bold px-2 py-0.5 bg-[var(--c-input-bg)] border border-[var(--c-border)] rounded-md text-[var(--c-text-faint)] hover:border-[#22B585]/40 hover:text-[#22B585] transition-all duration-150 cursor-pointer"
-                  >
-                    {sym}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
+            <MarketPulse />
+          </section>
         )}
 
         {/* Onboarding banner — first visit only */}
@@ -806,7 +743,7 @@ export default function App() {
         )}
 
         {/* Watchlist — visible on landing only, above market pulse */}
-        {!hasData && !isLoading && !watchlistLoading && !watchlistError && (
+        {!hasData && !isLoading && !watchlistLoading && !watchlistError && watchlistRows.length > 0 && (
           <Watchlist
             rows={watchlistRows}
             quotes={watchlistQuotes.data ?? []}
@@ -822,9 +759,6 @@ export default function App() {
         {!hasData && !isLoading && watchlistRows.length > 0 && (
           <WatchlistSentiment tickers={watchlistRows.map(r => r.ticker)} />
         )}
-
-        {/* Market Pulse dashboard — visible on landing only */}
-        {!hasData && !isLoading && <MarketPulse />}
 
         {/* Loading — market data */}
         {loading.market && (
@@ -1206,8 +1140,8 @@ export default function App() {
       {/* ── About / methodology ── */}
       <AboutModal open={aboutOpen} onClose={() => setAboutOpen(false)} />
 
-      {/* ── First-visit welcome tour (auto-opens once) ── */}
-      <WelcomeTour />
+      {/* Optional walkthrough, opened explicitly from Overview. */}
+      <WelcomeTour open={tourOpen} onClose={() => setTourOpen(false)} />
 
       {/* ── Telemetry ── */}
       <Analytics />

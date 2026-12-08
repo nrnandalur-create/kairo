@@ -254,17 +254,6 @@ body {
     radial-gradient(ellipse 55% 60% at 80% 92%, rgba(29,158,117,0.06), transparent 72%);
 }
 
-/* ── Sidebar / Status bar layout sync (lg+) ────────────────────────────────── */
-/* When the sidebar nav is hovered it expands 60px → 200px. The fixed
-   status bar must shift to begin at the new sidebar edge so the two
-   regions stay independent. Uses the general sibling selector to avoid
-   adding JS for what is fundamentally a CSS layout problem. */
-@media (min-width: 1024px) {
-  nav.group:hover ~ [data-statusbar] {
-    left: 200px;
-  }
-}
-
 /* ── Sticky header / StickyTickerBar hand-off ──────────────────────────────── */
 /* Both the app header (`position: sticky; top: 0`) and the StickyTickerBar
    (`position: fixed; top: 0`) anchor to the same top edge. Without this
@@ -273,7 +262,7 @@ body {
    below on scroll past ~280px; the header slides up out of view whenever
    it does. Transform is layout-neutral so the MetricsBar below doesn't
    shift. */
-html[data-scrolled-past-metrics="true"] header {
+html[data-scrolled-past-metrics="true"] .k-topbar {
   transform: translateY(-100%);
   opacity: 0;
   pointer-events: none;
@@ -281,7 +270,7 @@ html[data-scrolled-past-metrics="true"] header {
     transform 280ms var(--ease-out),
     opacity   200ms var(--ease-out);
 }
-html header {
+.k-topbar {
   transition:
     transform 280ms var(--ease-out),
     opacity   200ms var(--ease-out);

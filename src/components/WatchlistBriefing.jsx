@@ -51,12 +51,12 @@ export default function WatchlistBriefing({ rows, watchlistLoading, watchlistErr
   const staleCalendar = calendar.status === 'error' && calendar.data != null
 
   return (
-    <section aria-labelledby="watchlist-briefing-title" className="glass-card relative w-full overflow-hidden rounded-xl p-4 sm:p-5">
+    <section aria-labelledby="watchlist-briefing-title" className="glass-card k-briefing relative w-full overflow-hidden rounded-xl p-4 sm:p-6">
       <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-[#22B585]/60 via-[#22B585]/15 to-transparent" />
       <header className="mb-3 flex flex-wrap items-start justify-between gap-2">
         <div>
-          <p className="mb-1 text-[9px] font-bold uppercase tracking-[0.19em] text-[#22B585]">Your market briefing</p>
-          <h2 id="watchlist-briefing-title" className="font-serif text-xl font-bold text-[var(--c-text-strong)] sm:text-2xl">Watchlist briefing</h2>
+          <p className="mb-1 text-[9px] font-bold uppercase tracking-[0.19em] text-[var(--k-up)]">Your market briefing</p>
+          <h2 id="watchlist-briefing-title" className="text-xl font-semibold tracking-tight text-[var(--c-text-strong)] sm:text-2xl">Watchlist briefing</h2>
         </div>
         {!watchlistLoading && !watchlistError && rows.length > 0 && (
           <span className="rounded-full border border-[var(--c-border)] px-2 py-1 text-[10px] text-[var(--c-text-faint)]">
@@ -112,7 +112,7 @@ export default function WatchlistBriefing({ rows, watchlistLoading, watchlistErr
                   <SummaryList items={movers} onSelect={onSelect} renderDetails={quote => (
                     <span className="flex flex-wrap items-baseline justify-end gap-x-2 gap-y-0.5 tabular-nums">
                       <span className="text-[11px] text-[var(--c-text-faint)]">{MONEY.format(quote.price)}</span>
-                      <span className={`text-xs font-bold ${quote.changePct > 0 ? 'text-[#22B585]' : quote.changePct < 0 ? 'text-[#ef5454]' : 'text-[var(--c-text)]'}`}>
+                      <span className={`text-xs font-bold ${quote.changePct > 0 ? 'text-[var(--k-up)]' : quote.changePct < 0 ? 'text-[var(--k-down)]' : 'text-[var(--c-text)]'}`}>
                         {quote.changePct > 0 ? '+' : ''}{quote.changePct.toFixed(2)}%
                       </span>
                     </span>

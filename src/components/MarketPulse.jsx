@@ -19,17 +19,17 @@ const INDEX_NAMES = { SPY: 'S&P 500', QQQ: 'Nasdaq 100', DIA: 'Dow Jones' }
 function IndexTile({ symbol, price, changePct }) {
   const valid = changePct != null && !isNaN(changePct)
   const up    = valid && changePct >= 0
-  const color = !valid ? 'var(--c-text-faint)' : up ? '#22B585' : '#ef5454'
+  const color = !valid ? 'var(--c-text-faint)' : up ? 'var(--k-up)' : 'var(--k-down)'
   const bgBar = !valid ? 'var(--c-chip-bg)' : up ? 'rgba(34,181,133,0.10)' : 'rgba(239,84,84,0.10)'
 
   return (
-    <div className="flex-1 flex flex-col gap-1.5 px-6 py-5 transition-colors duration-150 hover:bg-[var(--c-hover-bg)]" style={{ background: bgBar }}>
+    <div className="k-index-tile flex flex-col gap-1.5 transition-colors duration-150 hover:bg-[var(--c-hover-bg)]" style={{ background: bgBar }}>
       <div className="flex items-center gap-1.5">
         <span className="text-[10px] font-bold text-[var(--c-text)] uppercase tracking-[0.1em]">{symbol}</span>
         <span className="text-[9px] text-[var(--c-text-faint)] hidden sm:inline">{INDEX_NAMES[symbol]}</span>
       </div>
       <div className="flex items-baseline gap-2.5 flex-wrap">
-        <span className="text-xl font-black tabular-nums text-[var(--c-text)] leading-none">${fmtPrice(price)}</span>
+        <span className="k-index-price font-semibold tabular-nums text-[var(--c-text)] leading-none">{price == null ? '—' : `$${fmtPrice(price)}`}</span>
         <span className="text-xs font-bold tabular-nums leading-none" style={{ color }}>{fmtPct(changePct)}</span>
       </div>
     </div>
@@ -39,8 +39,8 @@ function IndexTile({ symbol, price, changePct }) {
 function MoverRow({ symbol, price, changePct, rank }) {
   const up       = changePct != null && changePct >= 0
   const badge    = up
-    ? 'bg-[#22B585]/10 border-[#22B585]/25 text-[#22B585]'
-    : 'bg-[#ef5454]/10 border-[#ef5454]/25 text-[#ef5454]'
+    ? 'bg-[#22B585]/10 border-[#22B585]/25 text-[var(--k-up)]'
+    : 'bg-[#ef5454]/10 border-[#ef5454]/25 text-[var(--k-down)]'
 
   return (
     <div className="flex items-center gap-3 py-2.5 border-b border-[var(--c-border)] last:border-0 -mx-1 px-1 rounded-md hover:bg-[var(--c-hover-bg)] transition-colors duration-150">
@@ -58,11 +58,11 @@ function Skeleton() {
   return (
     <div className="w-full flex flex-col gap-4">
       {/* Indices bar skeleton */}
-      <div className="w-full glass-card rounded-2xl overflow-hidden flex divide-x divide-[#1a2e1f]">
+      <div className="w-full glass-card rounded-2xl overflow-hidden k-index-strip">
         {[1, 2, 3].map(i => (
-          <div key={i} className="flex-1 px-6 py-5 flex flex-col gap-2.5">
+          <div key={i} className="k-index-tile flex flex-col gap-2.5">
             <div className="h-2.5 w-10 rounded-full shimmer" />
-            <div className="h-6 w-28 rounded-full shimmer" />
+            <div className="h-6 w-full max-w-28 rounded-full shimmer" />
           </div>
         ))}
       </div>
@@ -129,7 +129,7 @@ export default function MarketPulse() {
   const total     = movers.length || 1
   const bullRatio = upCount / total
   const mood      = bullRatio >= 0.6 ? 'Bullish' : bullRatio <= 0.4 ? 'Bearish' : 'Neutral'
-  const moodColor = mood === 'Bullish' ? '#22B585' : mood === 'Bearish' ? '#ef5454' : '#e3a234'
+  const moodColor = mood === 'Bullish' ? 'var(--k-up)' : mood === 'Bearish' ? 'var(--k-down)' : 'var(--c-text-muted)'
   const moodBorder = mood === 'Bullish'
     ? 'border-[#22B585]/20'
     : mood === 'Bearish'
@@ -143,7 +143,7 @@ export default function MarketPulse() {
 
       {/* ── Indices bar ── */}
       <div className="w-full glass-card rounded-2xl overflow-hidden">
-        <div className="flex divide-x divide-[#1a2e1f]">
+        <div className="k-index-strip">
           {(data.indices ?? []).map(idx => (
             <IndexTile key={idx.symbol} {...idx} />
           ))}
@@ -158,11 +158,11 @@ export default function MarketPulse() {
           <span className="text-[11px] font-semibold text-[var(--c-text-faint)] uppercase tracking-[0.12em]">Top Movers</span>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-0">
             <div>
-              <p className="text-[9px] font-bold text-[#22B585] uppercase tracking-widest mb-2">Gainers</p>
+              <p className="text-[9px] font-bold text-[var(--k-up)] uppercase tracking-widest mb-2">Gainers</p>
               {gainers.map((m, i) => <MoverRow key={m.symbol} {...m} rank={i + 1} />)}
             </div>
             <div className="mt-4 sm:mt-0">
-              <p className="text-[9px] font-bold text-[#ef5454] uppercase tracking-widest mb-2">Losers</p>
+              <p className="text-[9px] font-bold text-[var(--k-down)] uppercase tracking-widest mb-2">Losers</p>
               {losers.map((m, i) => <MoverRow key={m.symbol} {...m} rank={i + 1} />)}
             </div>
           </div>
@@ -180,8 +180,8 @@ export default function MarketPulse() {
             <div className="bg-[#ef5454] transition-all duration-700" style={{ width: `${downPct}%` }} />
           </div>
           <div className="flex justify-between text-[10px] text-[var(--c-text-faint)]">
-            <span className="text-[#22B585]">{upPct}% up</span>
-            <span className="text-[#ef5454]">{downPct}% down</span>
+            <span className="text-[var(--k-up)]">{upPct}% up</span>
+            <span className="text-[var(--k-down)]">{downPct}% down</span>
           </div>
         </div>
 

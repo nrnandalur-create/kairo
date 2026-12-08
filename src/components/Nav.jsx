@@ -1,3 +1,6 @@
+import { useState, useRef } from 'react'
+import KairoLogo from './KairoLogo'
+
 function HomeIcon() {
   return (
     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -81,111 +84,80 @@ function SettingsIcon() {
   )
 }
 
-// Desktop sidebar shows all items; mobile bottom bar shows only the first 5
-const NAV_ITEMS = [
-  { key: 'home',      label: 'Home',      Icon: HomeIcon      },
-  { key: 'screener',  label: 'Screener',  Icon: ScreenerIcon  },
-  { key: 'portfolio', label: 'Portfolio', Icon: PortfolioIcon },
-  { key: 'sectors',   label: 'Sectors',   Icon: SectorsIcon   },
-  { key: 'compare',   label: 'Compare',   Icon: CompareIcon   },
-  { key: 'alerts',    label: 'Alerts',    Icon: AlertsIcon    },
-  { key: 'news',      label: 'News',      Icon: NewsIcon      },
-  { key: 'scan',      label: 'Scan',      Icon: ScanIcon      },
+function TrackIcon() {
+  return <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2.5 2v11.5H14M5 10l2.5-3 2 1.5 3.5-4" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" /></svg>
+}
+function MoreIcon() {
+  return <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="3" cy="8" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="13" cy="8" r="1.3"/></svg>
+}
+
+const GROUPS = [
+  { label: 'Research', items: [
+    ['home', 'Overview', HomeIcon], ['scan', 'RSI Scan', ScanIcon],
+    ['screener', 'Screener', ScreenerIcon], ['compare', 'Compare', CompareIcon],
+    ['sectors', 'Sectors', SectorsIcon], ['news', 'News', NewsIcon],
+  ] },
+  { label: 'Monitor', items: [
+    ['portfolio', 'Portfolio', PortfolioIcon], ['alerts', 'Alerts', AlertsIcon],
+    ['receipts', 'Track Record', TrackIcon],
+  ] },
 ]
-const MOBILE_NAV_ITEMS = NAV_ITEMS.slice(0, 5)
+const ITEMS = GROUPS.flatMap(group => group.items)
+const SETTINGS = ['settings', 'Settings', SettingsIcon]
+const MOBILE_KEYS = ['home', 'scan', 'portfolio']
 
-const SETTINGS_ITEM = { key: 'settings', label: 'Settings', Icon: SettingsIcon }
-
-function SidebarItem({ item, active, onClick }) {
+function NavItem({ item: [key, label, Icon], activeKey, onSelect, mobile }) {
   return (
-    <button
-      onClick={onClick}
-      title={item.label}
-      className={`relative flex items-center gap-3.5 w-full pl-[18px] pr-4 py-3 transition-colors duration-150 cursor-pointer ${
-        active
-          ? 'text-[#22B585]'
-          : 'text-[var(--c-text-faint)] hover:text-[var(--c-text)] hover:bg-[var(--c-input-bg)]'
-      }`}
-    >
-      {active && (
-        <span className="absolute left-0 top-2 bottom-2 w-[3px] bg-[#22B585] rounded-r-full" />
-      )}
-      <span className="shrink-0">
-        <item.Icon />
-      </span>
-      <span className="text-[11px] font-semibold whitespace-nowrap leading-none opacity-0 group-hover:opacity-100 transition-opacity duration-150 delay-75">
-        {item.label}
-      </span>
+    <button type="button" className={mobile ? 'k-mobile-link' : 'k-nav-link'}
+      aria-current={activeKey === key ? 'page' : undefined} onClick={() => onSelect(key)}>
+      <Icon /><span>{label}</span>
     </button>
   )
 }
 
-function BottomItem({ item, active, onClick }) {
-  return (
-    <button
-      onClick={onClick}
-      className={`flex flex-col items-center justify-center gap-1 flex-1 py-2.5 transition-colors duration-150 cursor-pointer ${
-        active ? 'text-[#22B585]' : 'text-[var(--c-text-faint)] active:text-[var(--c-text)]'
-      }`}
-    >
-      <item.Icon />
-      <span className="text-[9px] font-semibold tracking-wide">{item.label}</span>
-    </button>
-  )
-}
-
-export default function Nav({
-  activeKey,
-  onHome, onScreener, onPortfolio, onAlerts, onNews, onSectors, onCompare, onSettings, onScan,
-}) {
-  const handlers = {
-    home:      onHome,
-    screener:  onScreener,
-    portfolio: onPortfolio,
-    alerts:    onAlerts,
-    news:      onNews,
-    sectors:   onSectors,
-    compare:   onCompare,
-    settings:  onSettings ?? (() => {}),
-    scan:      onScan,
-  }
-
+export default function Nav({ activeKey, onSelect }) {
+  const [more, setMore] = useState(false)
+  const moreRef = useRef(null)
   return (
     <>
-      {/* ── Desktop sidebar ── */}
-      <nav className="group fixed left-0 top-0 bottom-0 z-30 hidden lg:flex flex-col w-[60px] hover:w-[200px] transition-[width] duration-200 ease-out overflow-hidden bg-[var(--c-bg)] border-r border-[var(--c-border)]">
-
-        {/* Spacer matches header height */}
-        <div className="h-[57px] shrink-0 border-b border-[var(--c-border)]" />
-
-        {/* Main nav items */}
-        <div className="flex-1 flex flex-col py-2 overflow-y-auto">
-          {NAV_ITEMS.map(item => (
-            <SidebarItem
-              key={item.key}
-              item={item}
-              active={activeKey === item.key}
-              onClick={handlers[item.key]}
-            />
-          ))}
+      <nav aria-label="Kairo workspace" className="k-sidebar hidden lg:flex">
+        <button type="button" className="k-wordmark" onClick={() => onSelect('home')} aria-label="Kairo home">
+          <span className="k-logo-tile"><KairoLogo size={25} /></span><span>kairo</span>
+        </button>
+        <div className="k-nav-groups">
+          {GROUPS.map(group => <div key={group.label} className="k-nav-group">
+            <p>{group.label}</p>
+            {group.items.map(item => <NavItem key={item[0]} item={item} activeKey={activeKey} onSelect={onSelect} />)}
+          </div>)}
         </div>
-
-        {/* Settings pinned at bottom */}
-        <div className="border-t border-[var(--c-border)] py-2 shrink-0">
-          <SidebarItem item={SETTINGS_ITEM} active={false} onClick={handlers.settings} />
-        </div>
+        <div className="k-nav-settings"><NavItem item={SETTINGS} activeKey={activeKey} onSelect={onSelect} /></div>
       </nav>
-
-      {/* ── Mobile bottom tab bar (first 5 items only) ── */}
-      <nav className="fixed bottom-0 left-0 right-0 z-40 flex lg:hidden bg-[var(--c-bg)] border-t border-[var(--c-border)]">
-        {MOBILE_NAV_ITEMS.map(item => (
-          <BottomItem
-            key={item.key}
-            item={item}
-            active={activeKey === item.key}
-            onClick={handlers[item.key]}
-          />
-        ))}
+      <nav aria-label="Mobile workspace" className="k-mobile-nav lg:hidden"
+        onKeyDown={event => {
+          if (event.key === 'Escape' && more) {
+            setMore(false)
+            moreRef.current?.focus()
+          }
+        }}>
+        {more && <button type="button" aria-label="Dismiss more tools" className="k-mobile-scrim" onClick={() => setMore(false)} tabIndex={-1} />}
+        <div className="k-mobile-tabs">
+          {MOBILE_KEYS.map(key => <NavItem key={key} item={ITEMS.find(item => item[0] === key)}
+            activeKey={activeKey} mobile onSelect={id => { setMore(false); onSelect(id) }} />)}
+          <button ref={moreRef} type="button" className="k-mobile-link" aria-expanded={more} aria-controls="k-more-tools"
+            onClick={() => setMore(value => !value)}><MoreIcon /><span>More</span></button>
+        </div>
+        <div id="k-more-tools" hidden={!more} className="k-mobile-tools">
+          <p>Workspace tools</p>
+          <div className="k-more-grid">
+            {[...ITEMS.filter(item => !MOBILE_KEYS.includes(item[0])), SETTINGS].map(item => (
+              <NavItem key={item[0]} item={item} activeKey={activeKey} onSelect={id => {
+                setMore(false)
+                moreRef.current?.focus()
+                onSelect(id)
+              }} />
+            ))}
+          </div>
+        </div>
       </nav>
     </>
   )

@@ -69,7 +69,7 @@ export default function StickyTickerBar({
     <div
       data-sticky-ticker
       aria-hidden={!show}
-      className={`fixed top-0 left-0 right-0 lg:left-[60px] z-40 transition-[transform,opacity] duration-[280ms] ease-out ${
+      className={`fixed top-0 left-0 right-0 lg:left-[var(--k-rail-width)] z-40 transition-[transform,opacity] duration-[280ms] ease-out ${
         show ? 'translate-y-0 opacity-100' : '-translate-y-full opacity-0 pointer-events-none'
       }`}
       style={{

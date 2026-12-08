@@ -84,20 +84,18 @@ export default function TrackRecordView({ open, onClose }) {
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="The Track Record"
+        aria-labelledby="track-record-title"
         className="glass-strong relative w-full max-w-[680px] rounded-2xl overflow-hidden animate-enter origin-top flex flex-col"
         style={{ maxHeight: '85vh' }}
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--c-glass-border)]">
-          <span className="text-[12px] font-bold uppercase tracking-[0.16em] text-[var(--c-text-strong)]">
-            The Track Record · Kairo Receipts
-          </span>
+          <div className="k-dialog-heading"><p>Performance</p><h2 id="track-record-title">Track Record</h2></div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="text-[var(--c-text-faint)] hover:text-[var(--c-text)] transition-colors p-1 cursor-pointer"
+            className="k-close"
           >
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
               <path d="M12 4L4 12M4 4l8 8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
@@ -105,13 +103,13 @@ export default function TrackRecordView({ open, onClose }) {
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-6 py-5 flex flex-col gap-5">
-          {loading && <p className="text-sm text-[var(--c-text-faint)]">Loading receipts…</p>}
+        <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-5 flex flex-col gap-5">
+          {loading && <p className="text-sm text-[var(--c-text-faint)]">Loading Track Record…</p>}
           {error && <p className="text-sm text-[#ef5454]">{error}</p>}
 
           {data && !data.total && (
             <div className="flex flex-col items-center text-center gap-2 py-8">
-              <p className="text-sm font-semibold text-[var(--c-text-faint)]">Receipts coming soon</p>
+              <p className="text-sm font-semibold text-[var(--c-text-faint)]">No evaluated verdicts yet</p>
               <p className="text-xs text-[var(--c-text-fainter)] max-w-[360px] leading-relaxed">
                 Kairo tracks price moves for logged verdicts after 5, 30, and 90 days. Results appear as those observations become available.
               </p>
@@ -126,10 +124,12 @@ export default function TrackRecordView({ open, onClose }) {
 
               <section className="flex flex-col gap-2 pt-2 border-t border-[var(--c-border)]">
                 <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#22B585]">Overall</span>
-                <div className="grid grid-cols-3 gap-4">
-                  <Cell label="5-day"  agg={data.overall?.d5} showBenchmark spyUnavailable={data.spyUnavailable} />
-                  <Cell label="30-day" agg={data.overall?.d30} showBenchmark spyUnavailable={data.spyUnavailable} />
-                  <Cell label="90-day" agg={data.overall?.d90} showBenchmark spyUnavailable={data.spyUnavailable} />
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {[[5, data.overall?.d5], [30, data.overall?.d30], [90, data.overall?.d90]].map(([days, agg]) => (
+                    <div key={days} className="k-horizon-card">
+                      <Cell label={`${days}-day`} agg={agg} showBenchmark spyUnavailable={data.spyUnavailable} />
+                    </div>
+                  ))}
                 </div>
                 <p className="text-[11px] text-[var(--c-text-faint)] leading-relaxed">
                   SPY uses closing prices on the verdict and evaluation dates. Difference compares stock moves with SPY only for the date-matched sample. These are price moves, not strategy or portfolio returns.

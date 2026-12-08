@@ -7,7 +7,7 @@ const STEPS = [
   {
     eyebrow: 'Step 1 of 4',
     title: 'Search any ticker',
-    body: 'Type a symbol or company name in the header search. Stocks, ETFs, ADRs — anything Finnhub or Yahoo recognizes works.',
+    body: 'Type a symbol or company name in the Overview search. Stocks, ETFs, ADRs — anything Finnhub or Yahoo recognizes works.',
     glyph: (
       <svg width="32" height="32" viewBox="0 0 32 32" fill="none" aria-hidden="true">
         <circle cx="14" cy="14" r="9" stroke="currentColor" strokeWidth="2" />
