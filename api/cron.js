@@ -27,6 +27,7 @@ import handleSmartSignals       from '../lib/jobs/smartSignals.js'
 import handleConvictionFollowup from '../lib/jobs/convictionFollowup.js'
 import handleEvaluateVerdicts   from '../lib/jobs/evaluateVerdicts.js'
 import handleCurateSetups       from '../lib/jobs/curateSetups.js'
+import handleSavedScanDigest    from '../lib/jobs/savedScanDigest.js'
 
 const JOBS = {
   'check-alerts':        handleCheckAlerts,
@@ -36,6 +37,7 @@ const JOBS = {
   'conviction-followup': handleConvictionFollowup,
   'evaluate-verdicts':   handleEvaluateVerdicts,
   'curate-setups':       handleCurateSetups,
+  'saved-scan-digest':   handleSavedScanDigest,
 }
 
 export default async function handler(req, res) {

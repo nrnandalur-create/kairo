@@ -1,6 +1,7 @@
 // Consolidated public read-only insights endpoint. Routes by ?kind=:
 //   - ?kind=setups         → today's Setup Feed (was /api/setups)
 //   - ?kind=track-record   → audited Kairo verdict aggregates (was /api/track-record)
+//   - ?kind=earnings-reactions → recent reports and same-session SPY benchmark
 //   - ?kind=morning-brief  → on-demand personalized Morning Brief for the
 //                            signed-in caller. Returns today's persisted
 //                            brief if one exists, else composes now, persists,
@@ -11,6 +12,9 @@
 import { createClient } from '@supabase/supabase-js'
 import { composeBrief, gatherBriefInputs, persistBrief } from '../lib/briefs/composer.js'
 import { requireUser } from '../lib/auth.js'
+import { loadEarningsReactions, MAX_REACTION_SYMBOLS } from '../lib/earningsReactions.js'
+import { validateSymbolList } from '../lib/validate.js'
+import { rateLimit } from '../lib/rateLimit.js'
 import { buildTrackRecord, fetchSpyCloses, spyDateRange } from '../lib/trackRecord.js'
 
 const SUPABASE_URL     = process.env.SUPABASE_URL ?? process.env.VITE_SUPABASE_URL
@@ -134,8 +138,24 @@ async function handleMorningBrief(req, res, supabase) {
   return res.json({ brief: row, source: 'generated' })
 }
 
+async function handleEarningsReactions(req, res) {
+  if (req.method !== 'GET') return res.status(405).end()
+  if (!rateLimit(req, res)) return
+  const symbols = validateSymbolList(req.query.symbols, MAX_REACTION_SYMBOLS)
+  if (!symbols) return res.status(400).json({ error: 'Invalid watchlist symbols' })
+  if (!process.env.FINNHUB_API_KEY) return res.status(503).json({ error: 'Earnings feed unavailable' })
+  try {
+    const result = await loadEarningsReactions([...new Set(symbols)], process.env.FINNHUB_API_KEY)
+    res.setHeader('Cache-Control', 'private, max-age=120')
+    return res.json(result)
+  } catch {
+    return res.status(502).json({ error: 'Earnings feed unavailable' })
+  }
+}
+
 // ── Dispatcher ────────────────────────────────────────────────────────────
 export default async function handler(req, res) {
+  if (req.query?.kind === 'earnings-reactions') return handleEarningsReactions(req, res)
   if (!SUPABASE_URL || !SUPABASE_SVC_KEY) return res.status(500).json({ error: 'Service not configured' })
   const supabase = createClient(SUPABASE_URL, SUPABASE_SVC_KEY)
 
@@ -143,7 +163,7 @@ export default async function handler(req, res) {
   if (kind === 'setups')         return handleSetups(req, res, supabase)
   if (kind === 'track-record')   return handleTrackRecord(req, res, supabase)
   if (kind === 'morning-brief')  return handleMorningBrief(req, res, supabase)
-  return res.status(400).json({ error: 'Unknown kind; expected `setups`, `track-record`, or `morning-brief`' })
+  return res.status(400).json({ error: 'Unknown kind; expected `setups`, `track-record`, `morning-brief`, or `earnings-reactions`' })
 }
 
 // Groq compose can take up to 10-12s on cold-start.

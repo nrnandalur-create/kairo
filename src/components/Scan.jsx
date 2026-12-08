@@ -2,10 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import EmptyState from './EmptyState'
 import ErrorCard from './ErrorCard'
 import { supabase } from '../lib/supabase'
-import { matchesScanPreset } from '../../lib/scanSignals.js'
-import sp500 from '../data/sp500.json' with { type: 'json' }
-
-const SECTORS = [...new Set(sp500.map(s => s.sector))].sort()
+import { matchesSavedScan, SCAN_FILTERS } from '../../lib/savedScanFilters.js'
+import SavedScansPanel from './SavedScansPanel'
 const TICK_INTERVAL_MS = 800
 const PRESETS = [
   { id: 'oversold', name: 'Oversold', description: 'Latest completed daily RSI (14) is 30 or lower.' },
@@ -79,7 +77,7 @@ function SkeletonCard() {
   )
 }
 
-export default function Scan({ open, onClose, onAnalyze }) {
+export default function Scan({ open, onClose, onAnalyze, userId }) {
   const [status, setStatus] = useState('loading')
   const [results, setResults] = useState([])
   const [lastScannedAt, setLastScannedAt] = useState(null)
@@ -175,7 +173,7 @@ export default function Scan({ open, onClose, onAnalyze }) {
   }, [open, loadJob, showJob])
 
   const filtered = useMemo(
-    () => results.filter(row => (!sector || row.sector === sector) && matchesScanPreset(row, preset)),
+    () => results.filter(row => matchesSavedScan(row, preset, sector)),
     [results, sector, preset]
   )
   useEffect(() => {
@@ -253,12 +251,16 @@ export default function Scan({ open, onClose, onAnalyze }) {
             className="min-h-11 min-w-0 flex-1 sm:flex-none rounded-lg border border-[var(--c-input-border)] bg-[var(--c-input-bg)] px-3 text-sm text-[var(--c-text)] focus-visible:border-[var(--k-accent)]"
           >
             <option value="">All sectors</option>
-            {SECTORS.map(name => <option key={name} value={name}>{name}</option>)}
+            {SCAN_FILTERS.map(name => <option key={name} value={name}>{name}</option>)}
           </select>
         </label>
 
         {/* Results */}
         <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-4">
+          <SavedScansPanel userId={userId} preset={preset} sector={sector} onActivate={scan => {
+            setPreset(scan.preset)
+            setSector(scan.sector)
+          }} />
           <div aria-live="polite" className="flex items-center justify-between mb-3 min-h-[18px]">
             {status === 'running' ? (
               <div className="flex items-center gap-1.5">

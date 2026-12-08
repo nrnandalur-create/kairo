@@ -1,0 +1,2 @@
+export const REACTION_LOOKBACK = 30
+export const MAX_REACTION_SYMBOLS = 100

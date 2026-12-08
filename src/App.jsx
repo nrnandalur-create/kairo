@@ -15,6 +15,8 @@ import NewsFeed from './components/NewsFeed'
 import MarketPulse from './components/MarketPulse'
 import Watchlist from './components/Watchlist'
 import WatchlistBriefing from './components/WatchlistBriefing'
+import SavedScanDigest from './components/SavedScanDigest'
+import EarningsReactions from './components/EarningsReactions'
 import { useWatchlistBriefing } from './hooks/useWatchlistBriefing'
 // Heavy modals — code-split, only fetched on first open
 const Screener     = lazy(() => import('./components/Screener'))
@@ -699,6 +701,13 @@ export default function App() {
           />
         )}
 
+        {!hasData && !isLoading && user && (
+          <>
+            <SavedScanDigest userId={user.id} onOpenScan={() => setScanOpen(true)} onAnalyze={handleSearch} />
+            <EarningsReactions tickers={watchlistRows.map(row => row.ticker)} onSelect={handleSearch} />
+          </>
+        )}
+
         {!hasData && !isLoading && user && !userPrefs.briefClosed && <MorningBrief />}
 
         {/* Market Pulse dashboard — visible on landing only */}
@@ -1006,7 +1015,7 @@ export default function App() {
       )}
       {scanOpen && (
         <Suspense fallback={null}>
-          <Scan open onClose={() => setScanOpen(false)} onAnalyze={handleSearch} />
+          <Scan open onClose={() => setScanOpen(false)} onAnalyze={handleSearch} userId={user?.id} />
         </Suspense>
       )}
       {portfolioOpen && (

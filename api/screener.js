@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js'
 import { rateLimit } from '../lib/rateLimit.js'
 import { validateTicker } from '../lib/validate.js'
 import { getCompletedScanCloses, scanMetrics } from '../lib/scanSignals.js'
+import { handleSavedScans } from '../lib/savedScans.js'
 import sp500 from '../src/data/sp500.json' with { type: 'json' }
 
 const AV_BASE = 'https://www.alphavantage.co/query'
@@ -108,28 +109,34 @@ const SCAN_BATCH_SIZE  = 25
 // local rather than importing from market.js so batch behavior can't
 // regress the single-ticker analysis path.
 let _yahoo = null
-async function getYahoo() {
-  if (_yahoo) return _yahoo
+let _scheduledYahoo = null
+async function getYahoo(scheduled = false) {
   const { default: YahooFinance } = await import('yahoo-finance2')
-  _yahoo = new YahooFinance({ suppressNotices: ['yahooSurvey', 'ripHistorical'] })
-  return _yahoo
+  const suppressNotices = ['yahooSurvey', 'ripHistorical']
+  if (scheduled) return (_scheduledYahoo ??= new YahooFinance({
+    suppressNotices, queue: { concurrency: 12, timeout: 2500 }, versionCheck: false,
+  }))
+  return (_yahoo ??= new YahooFinance({ suppressNotices }))
 }
 
-async function fetchYahooCloses(sym, asOf) {
+async function fetchYahooCloses(sym, asOf, scheduled = false, signal) {
   try {
-    const yf = await getYahoo()
+    const yf = await getYahoo(scheduled)
     const since = new Date(Date.now() - 365 * 86_400_000)
     let bars = null
     let regularEnd
     if (typeof yf.chart === 'function') {
       try {
-        const r = await yf.chart(sym, { period1: since, interval: '1d' })
+        const query = { period1: since, interval: '1d' }
+        const r = scheduled
+          ? await yf.chart(sym, query, { fetchOptions: { signal: AbortSignal.any([signal, AbortSignal.timeout(2400)]) } })
+          : await yf.chart(sym, query)
         bars = r?.quotes ?? null
         const periodEnd = r?.meta?.currentTradingPeriod?.regular?.end
         regularEnd = periodEnd instanceof Date ? +periodEnd / 1000 : periodEnd
       } catch { /* try legacy */ }
     }
-    if (!bars && typeof yf.historical === 'function') {
+    if (!scheduled && !bars && typeof yf.historical === 'function') {
       bars = await yf.historical(sym, { period1: since, interval: '1d' })
     }
     if (!Array.isArray(bars) || !bars.length) return null
@@ -139,12 +146,13 @@ async function fetchYahooCloses(sym, asOf) {
   }
 }
 
-async function fetchClosesBatch(tickers, asOf, concurrency = 5) {
+async function fetchClosesBatch(tickers, asOf, concurrency = 5, scheduled = false, signal) {
   const out = []
   for (let i = 0; i < tickers.length; i += concurrency) {
+    if (signal?.aborted) break
     const chunk = tickers.slice(i, i + concurrency)
     const results = await Promise.all(
-      chunk.map(async ticker => ({ ticker, closes: await fetchYahooCloses(ticker.replace(/\./g, '-'), asOf) }))
+      chunk.map(async ticker => ({ ticker, closes: await fetchYahooCloses(ticker.replace(/\./g, '-'), asOf, scheduled, signal) }))
     )
     out.push(...results)
   }
@@ -245,8 +253,22 @@ async function handleScanTick(req, res, supabase) {
   res.status(200).json({ status: done ? 'done' : 'running', processed: newProcessed, total: sp500.length, failedCount: newFailed })
 }
 
+// Internal only: produces the same indicators as the interactive scan without
+// changing its job rows or replacing manual results. One bounded pass per night.
+export async function collectScheduledScan(asOf, signal) {
+  const fetched = await fetchClosesBatch(sp500.map(stock => stock.ticker), asOf, 12, true, signal)
+  if (signal.aborted) return null
+  const byTicker = new Map(fetched.map(item => [item.ticker, item.closes]))
+  return sp500.flatMap(stock => {
+    const metrics = scanMetrics(byTicker.get(stock.ticker) ?? [], calcRSI)
+    return metrics ? [{ ticker: stock.ticker, sector: stock.sector, ...metrics }] : []
+  })
+}
+
 export default async function handler(req, res) {
   if (!rateLimit(req, res)) return
+
+  if (req.query?.type === 'saved-scans') return handleSavedScans(req, res)
 
   // Indicators short-path (was /api/screener-indicators)
   if (req.method === 'GET' && req.query?.type === 'indicators') return handleIndicators(req, res)

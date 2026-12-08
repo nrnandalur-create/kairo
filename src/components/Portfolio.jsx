@@ -27,6 +27,7 @@ const FREE_TIER_POSITION_LIMIT = 3
 import { usePortfolio } from '../hooks/usePortfolio'
 import PortfolioChart from './PortfolioChart'
 import PortfolioAIReport from './PortfolioAIReport'
+import PortfolioStressTest from './PortfolioStressTest'
 
 function fmtMoney(n) {
   if (n == null || isNaN(n)) return '—'
@@ -34,10 +35,11 @@ function fmtMoney(n) {
 }
 
 function calcPortfolio(holdings, quotes) {
-  const items = holdings.map(h => {
+  const allPositions = holdings.map(h => {
     const q       = quotes.find(x => x.symbol === h.ticker.toUpperCase())
-    const price   = q?.price ?? null
-    const value   = price != null ? price * +h.shares : null
+    const price   = Number.isFinite(q?.price) && q.price > 0 ? q.price : null
+    const marketValue = price != null ? price * +h.shares : null
+    const value = Number.isFinite(marketValue) && marketValue > 0 ? marketValue : null
     const chPct   = q?.changePct ?? null
     // Cost basis flows in from the form now (Phase 4). Missing cost is
     // treated as null so unrealized figures degrade gracefully — the AI
@@ -54,7 +56,8 @@ function calcPortfolio(holdings, quotes) {
       price, changePct: chPct, value,
       cost, costBasisValue, unrealizedPnL, unrealizedPct,
     }
-  }).filter(h => h.value != null)
+  })
+  const items = allPositions.filter(h => h.value != null)
 
   const total     = items.reduce((s, h) => s + h.value, 0)
   const withWeight = items.map(h => ({ ...h, weight: total ? h.value / total : 0 }))
@@ -83,7 +86,7 @@ function calcPortfolio(holdings, quotes) {
   const riskColors = { LOW: '#22B585', MEDIUM: '#e3a234', HIGH: '#ef5454' }
 
   return {
-    items: withWeight,
+    items: withWeight, allPositions,
     total, todayPnL, weightedChangePct,
     totalCost, totalGainLoss, totalGainLossPct,
     healthScore, riskLevel, riskColor: riskColors[riskLevel],
@@ -124,7 +127,6 @@ function HoldingRow({ h }) {
 
 export default function Portfolio({ open, onClose, onAnalyze, userId }) {
   const [holdings,   setHoldings]   = useState([{ ticker: '', shares: '', cost: '' }])
-  const [quotes,     setQuotes]     = useState([])
   const [loading,    setLoading]    = useState(false)
   const [result,     setResult]     = useState(null)
   const [error,      setError]      = useState('')
@@ -189,10 +191,14 @@ export default function Portfolio({ open, onClose, onAnalyze, userId }) {
     try {
       const syms = valid.map(h => h.ticker.trim().toUpperCase())
       const r    = await fetch(`/api/quotes?symbols=${syms.join(',')}`)
-      const d    = await r.json()
-      const q    = d.quotes ?? []
-      setQuotes(q)
-      setResult(calcPortfolio(valid, q))
+      if (!r.ok) throw new Error('Quote request failed')
+      const d = await r.json()
+      const next = calcPortfolio(valid, d.quotes ?? [])
+      if (!next.items.length) {
+        setError('No usable quotes for these holdings. Check the symbols and try again.')
+        return
+      }
+      setResult(next)
       setAiReport(null)
       setAiError('')
       if (userId) {
@@ -272,7 +278,6 @@ export default function Portfolio({ open, onClose, onAnalyze, userId }) {
 
   const reset = () => {
     setHoldings([{ ticker: '', shares: '', cost: '' }])
-    setQuotes([])
     setResult(null)
     setError('')
     setAiReport(null)
@@ -440,7 +445,7 @@ export default function Portfolio({ open, onClose, onAnalyze, userId }) {
                   column). Falls back to 2-column grid otherwise. */}
               <div className={`grid ${result.totalGainLoss != null ? 'grid-cols-3' : 'grid-cols-2'} gap-3`}>
                 <div className="glass-card rounded-xl p-4 flex flex-col gap-1.5">
-                  <span className="text-[9px] font-bold text-[var(--c-text-faint)] uppercase tracking-widest">Total Value</span>
+                  <span className="text-[9px] font-bold text-[var(--c-text-faint)] uppercase tracking-widest">{result.items.length < result.allPositions.length ? 'Priced Value' : 'Total Value'}</span>
                   <span className="text-xl font-black tabular-nums text-[var(--c-text)]">{fmtMoney(result.total)}</span>
                   <span className={`text-xs font-bold tabular-nums ${result.weightedChangePct >= 0 ? 'text-[#22B585]' : 'text-[#ef5454]'}`}>
                     {result.weightedChangePct >= 0 ? '+' : ''}{result.weightedChangePct.toFixed(2)}% today
@@ -493,10 +498,12 @@ export default function Portfolio({ open, onClose, onAnalyze, userId }) {
               {/* Holdings breakdown */}
               <div>
                 <p className="text-[9px] font-bold text-[var(--c-text-faint)] uppercase tracking-widest mb-3">Holdings</p>
-                {result.items.sort((a, b) => b.value - a.value).map(h => (
+                {[...result.items].sort((a, b) => b.value - a.value).map(h => (
                   <HoldingRow key={h.ticker} h={h} />
                 ))}
               </div>
+
+              <PortfolioStressTest holdings={result.allPositions} />
 
               {/* AI Health Report — Pro-only. Free tier sees a locked
                   placeholder with an inline upgrade CTA; button is not just

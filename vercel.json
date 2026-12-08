@@ -26,6 +26,7 @@
   "crons": [
     { "path": "/api/cron?job=open-brief", "schedule": "30 13 * * 1-5" },
     { "path": "/api/cron?job=close-wrap", "schedule": "30 21 * * 1-5" },
-    { "path": "/api/cron?job=evaluate-verdicts", "schedule": "0 22 * * 1-5" }
+    { "path": "/api/cron?job=evaluate-verdicts", "schedule": "0 22 * * 1-5" },
+    { "path": "/api/cron?job=saved-scan-digest", "schedule": "20 22 * * 1-5" }
   ]
 }

@@ -13,6 +13,7 @@ const ANNUAL  = { amount: 119,   cadence: '/yr',   label: 'Annual', savings: 'Sa
 
 const PRO_FEATURES = [
   'Unlimited ticker searches',
+  'Up to 25 saved scans with optional new-match alerts on Home',
   'Full AI Recommendation panel',
   'Detailed AI Analysis (per-indicator breakdown)',
   'Insider transactions + 90-day sentiment',
@@ -23,6 +24,7 @@ const PRO_FEATURES = [
 
 const FREE_FEATURES = [
   '5 ticker searches per day',
+  'One saved RSI scan',
   '1 AI Recommendation reveal per day',
   'Price chart + technical indicators',
   'News feed with sentiment',
