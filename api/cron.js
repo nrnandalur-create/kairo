@@ -12,9 +12,10 @@
 //   /api/cron?job=open-brief at 13:30 UTC (08:30 ET) weekdays
 //   /api/cron?job=close-wrap at 21:30 UTC (16:30 ET) weekdays
 //
-// All other jobs ('check-alerts', 'smart-signals', 'conviction-followup',
-// 'evaluate-verdicts', 'curate-setups') remain available but only fire on
-// demand via an external scheduler that sends the Bearer header:
+//   /api/cron?job=evaluate-verdicts at 22:00 UTC weekdays
+//
+// The other jobs can be called on demand by an external scheduler that sends
+// the Bearer header. The same header applies to manual evaluation:
 //   curl -H "Authorization: Bearer $CRON_SECRET" \
 //        https://kairo-iota-red.vercel.app/api/cron?job=evaluate-verdicts
 
