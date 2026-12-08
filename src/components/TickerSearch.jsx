@@ -1,15 +1,16 @@
 import { useState, useEffect, useRef } from 'react'
+import { exactSearchMatch, indexSymbol, profileSearch } from '../data/tickerProfiles'
 
 const DEBOUNCE_MS = 280
 
-async function searchSymbols(q) {
+async function searchSymbols(q, signal) {
   try {
-    const r = await fetch(`/api/search?q=${encodeURIComponent(q)}`)
-    if (!r.ok) return []
+    const r = await fetch(`/api/search?q=${encodeURIComponent(q)}`, { signal })
+    if (!r.ok) return profileSearch(q)
     const d = await r.json()
     return d.results ?? []
   } catch {
-    return []
+    return profileSearch(q)
   }
 }
 
@@ -19,43 +20,43 @@ export default function TickerSearch({ onSearch, loading }) {
   const [open, setOpen]           = useState(false)
   const [fetching, setFetching]   = useState(false)
   const [highlighted, setHighlighted] = useState(-1)
-  const debounceRef  = useRef(null)
+  const [editing, setEditing] = useState(false)
   const containerRef = useRef(null)
 
   // Debounced autocomplete
   useEffect(() => {
-    clearTimeout(debounceRef.current)
     const q = value.trim()
-    if (q.length < 2) {
-      setResults([])
-      setOpen(false)
-      setFetching(false)
-      return
-    }
-    setFetching(true)
-    debounceRef.current = setTimeout(async () => {
-      const res = await searchSymbols(q)
+    if (!editing || q.length < 2) return
+    const controller = new AbortController()
+    const id = setTimeout(async () => {
+      const res = await searchSymbols(q, controller.signal)
+      if (controller.signal.aborted) return
       setResults(res)
       setOpen(res.length > 0)
       setHighlighted(-1)
       setFetching(false)
     }, DEBOUNCE_MS)
-    return () => clearTimeout(debounceRef.current)
-  }, [value])
+    return () => {
+      clearTimeout(id)
+      controller.abort()
+    }
+  }, [value, editing])
 
   // Close dropdown on outside click
   useEffect(() => {
     function onMouseDown(e) {
-      if (!containerRef.current?.contains(e.target)) setOpen(false)
+      if (!containerRef.current?.contains(e.target)) { setOpen(false); setEditing(false); setFetching(false) }
     }
     document.addEventListener('mousedown', onMouseDown)
     return () => document.removeEventListener('mousedown', onMouseDown)
   }, [])
 
   const commit = (sym) => {
-    const ticker = sym.trim().toUpperCase()
+    const ticker = indexSymbol(sym) ?? sym.trim().toUpperCase()
     if (!ticker || loading) return
     setOpen(false)
+    setEditing(false)
+    setFetching(false)
     setValue(ticker)
     onSearch(ticker)
   }
@@ -64,12 +65,12 @@ export default function TickerSearch({ onSearch, loading }) {
     e.preventDefault()
     const sym = highlighted >= 0 && results[highlighted]
       ? results[highlighted].symbol
-      : value
+      : results.find(r => exactSearchMatch(value, r.symbol, r.name))?.symbol ?? value
     commit(sym)
   }
 
   const handleKeyDown = (e) => {
-    if (e.key === 'Escape') { setOpen(false); return }
+    if (e.key === 'Escape') { setOpen(false); setEditing(false); setFetching(false); return }
     if (!open || !results.length) return
     if (e.key === 'ArrowDown') {
       e.preventDefault()
@@ -94,11 +95,18 @@ export default function TickerSearch({ onSearch, loading }) {
         <input
           type="text"
           value={value}
-          onChange={e => setValue(e.target.value)}
+          onChange={e => {
+            const next = e.target.value
+            setValue(next)
+            setResults([])
+            setHighlighted(-1)
+            setOpen(false)
+            setEditing(true)
+            setFetching(next.trim().length >= 2)
+          }}
           onKeyDown={handleKeyDown}
-          onFocus={() => results.length && setOpen(true)}
-          placeholder="Ticker or company"
-          aria-label="Ticker or company name"
+          placeholder="Ticker, company, or index"
+          aria-label="Ticker, company, or index"
           disabled={loading}
           autoComplete="off"
           autoCorrect="off"
@@ -125,14 +133,19 @@ export default function TickerSearch({ onSearch, loading }) {
                 <button
                   key={r.symbol}
                   type="button"
-                  onMouseDown={e => { e.preventDefault(); commit(r.symbol) }}
+                  onMouseDown={e => e.preventDefault()}
+                  onClick={() => commit(r.symbol)}
                   onMouseEnter={() => setHighlighted(i)}
                   className={`w-full flex items-center gap-3 px-4 py-2.5 text-left transition-colors duration-100 ${
                     i > 0 ? 'border-t border-[var(--c-border)]' : ''
                   } ${i === highlighted ? 'bg-[#22B585]/10' : 'hover:bg-[var(--c-hover-bg)]'}`}
                 >
-                  <span className="text-sm font-bold text-[var(--c-text)] shrink-0 w-16">{r.symbol}</span>
-                  <span className="text-xs text-[var(--c-text-faint)] truncate">{r.name}</span>
+                  <span className="text-sm font-bold text-[var(--c-text)] shrink-0 w-14">{r.symbol}</span>
+                  <span className="flex-1 min-w-0">
+                    <span className="block text-xs text-[var(--c-text)] truncate">{r.name}</span>
+                    {r.blurb && <span className="block text-[11px] text-[var(--c-text-faint)] truncate">{r.blurb}</span>}
+                  </span>
+                  {r.type && <span className="shrink-0 text-[10px] text-[var(--c-text-faint)]">{r.type}</span>}
                 </button>
               ))
             )}

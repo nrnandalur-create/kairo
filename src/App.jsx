@@ -2,6 +2,8 @@ import { useState, useEffect, useRef, lazy, Suspense } from 'react'
 import ErrorBoundary from './components/ErrorBoundary'
 import KairoLogo from './components/KairoLogo'
 import TickerSearch from './components/TickerSearch'
+import TickerOverview from './components/TickerOverview'
+import { indexSymbol } from './data/tickerProfiles'
 import MetricsBar from './components/MetricsBar'
 import CandleChart from './components/CandleChart'
 import Recommendation from './components/Recommendation'
@@ -184,11 +186,13 @@ export default function App() {
 
   const isLoading = loading.market || loading.ai
 
-  const handleSearch = async (sym) => {
+  const handleSearch = async (rawSymbol) => {
+    const benchmark = indexSymbol(rawSymbol)
+    const sym = benchmark ?? rawSymbol
     // ── Free-tier daily search quota ────────────────────────────────────
     // Registering the (deduped) symbol first so re-searching an already-
     // viewed ticker inside the day doesn't count twice against the limit.
-    const reg = quota.registerSearch(sym)
+    const reg = benchmark ? { ok: true } : quota.registerSearch(sym)
     if (!reg.ok && !isPro) {
       setError(`You've hit the free-tier limit of ${quota.limits.search} unique ticker searches today. Upgrade to Kairo Pro for unlimited searches.`)
       return
@@ -214,7 +218,8 @@ export default function App() {
     setAnalysisError(null)
     setFundamentalsData(null)
     setMarketData(null)
-    setLoading(LOADING_MARKET)
+    setLoading(benchmark ? LOADING_NONE : LOADING_MARKET)
+    if (benchmark) return
 
     // ── Serve fresh cache hits without any network round-trip ─────────────
     const cached = cacheRef.current.get(sym)
@@ -382,11 +387,14 @@ export default function App() {
     }
   }
 
+  const viewingIndex = !!indexSymbol(ticker)
   const hasData  = !!marketData
   const { quotes: watchlistQuotes, earnings: watchlistEarnings } =
-    useWatchlistBriefing(watchlistRows, !!user && !hasData && !isLoading)
+    useWatchlistBriefing(watchlistRows, !!user && !viewingIndex && !hasData && !isLoading)
 
   const handleHome = () => {
+    searchAbortRef.current?.abort('ticker:home')
+    if (window.location.pathname.startsWith('/t/')) window.history.replaceState(null, '', '/')
     setTicker(null)
     setMarketData(null)
     setAiData(null)
@@ -427,8 +435,14 @@ export default function App() {
   // when the user navigates between tickers.
   useEffect(() => {
     const fromPath = () => {
-      const match = window.location.pathname.match(/^\/t\/([A-Z]{1,5}(?:\.[A-Z]{1,2})?)\/?$/i)
-      if (match) handleSearch(match[1].toUpperCase())
+      const match = window.location.pathname.match(/^\/t\/([^/]+)\/?$/i)
+      if (match) {
+        try {
+          const raw = decodeURIComponent(match[1]).toUpperCase()
+          const symbol = indexSymbol(raw) ?? (/^[A-Z]{1,5}(?:\.[A-Z]{1,2})?$/.test(raw) ? raw : null)
+          if (symbol) handleSearch(symbol)
+        } catch { /* Ignore malformed paths. */ }
+      } else if (window.location.pathname === '/') handleHome()
     }
     fromPath()
     const onPop = () => fromPath()
@@ -440,7 +454,7 @@ export default function App() {
   // Push /t/TICKER into the URL when a ticker becomes active.
   useEffect(() => {
     if (!ticker) return
-    const desired = `/t/${ticker}`
+    const desired = `/t/${encodeURIComponent(ticker)}`
     if (window.location.pathname !== desired) {
       window.history.pushState({ ticker }, '', desired)
     }
@@ -454,12 +468,13 @@ export default function App() {
   // could clobber the new ticker's freshly-fetched quote.
   const refreshMarketOnly = async () => {
     const t = ticker
-    if (!t) return
+    if (!t || viewingIndex) return
+    const currentSearch = searchAbortRef.current
     try {
-      const data = await fetchMarket(t)
+      const data = await fetchMarket(t, { signal: currentSearch?.signal })
       if (!data.quote || data.quote.c == null) return
       // Bail if ticker changed while we were awaiting.
-      if (t !== ticker) return
+      if (searchAbortRef.current !== currentSearch || currentSearch?.signal.aborted) return
       setMarketData(data)
       // Warm the cache so a re-search of `t` inside the TTL is free.
       cacheRef.current.set(t, {
@@ -474,7 +489,7 @@ export default function App() {
   }
   // refreshMs === 0 disables auto-refresh entirely.
   useAutoRefresh({
-    key:        userPrefs.refreshMs > 0 ? ticker : null,
+    key:        userPrefs.refreshMs > 0 && !viewingIndex ? ticker : null,
     refresh:    refreshMarketOnly,
     // null = adaptive (hook picks 30s during market hours, 90s pre/after).
     // 0 = user disabled refresh entirely. Otherwise honor the override.
@@ -546,7 +561,7 @@ export default function App() {
     : portfolioOpen ? 'portfolio'
     : sectorsOpen   ? 'sectors'
     : compareOpen   ? 'compare'
-    : !hasData && !isLoading ? 'home'
+    : !viewingIndex && !hasData && !isLoading ? 'home'
     : null
 
   // ── Billing routes ────────────────────────────────────────────────────────
@@ -610,7 +625,7 @@ export default function App() {
             <span>kairo</span>
           </button>
 
-          <span className="k-top-context hidden lg:inline">{hasData ? 'Ticker analysis' : 'Market workspace'}</span>
+          <span className="k-top-context hidden lg:inline">{viewingIndex ? 'Index overview' : hasData ? 'Ticker analysis' : 'Market workspace'}</span>
           <div className="shrink-0">
             <MarketStatusPill />
           </div>
@@ -678,7 +693,7 @@ export default function App() {
       {/* ── Main ── */}
       <main id="main-content" tabIndex={-1} className="k-frame k-main flex-1 w-full mx-auto flex flex-col">
 
-        {!hasData && !isLoading && (
+        {!viewingIndex && !hasData && !isLoading && (
           <WorkspaceIntro
             guest={!user}
             onSearch={handleSearch}
@@ -690,7 +705,7 @@ export default function App() {
           />
         )}
 
-        {!hasData && !isLoading && user && (
+        {!viewingIndex && !hasData && !isLoading && user && (
           <WatchlistBriefing
             rows={watchlistRows}
             watchlistLoading={watchlistLoading}
@@ -701,17 +716,17 @@ export default function App() {
           />
         )}
 
-        {!hasData && !isLoading && user && (
+        {!viewingIndex && !hasData && !isLoading && user && (
           <>
             <SavedScanDigest userId={user.id} onOpenScan={() => setScanOpen(true)} onAnalyze={handleSearch} />
             <EarningsReactions tickers={watchlistRows.map(row => row.ticker)} onSelect={handleSearch} />
           </>
         )}
 
-        {!hasData && !isLoading && user && !userPrefs.briefClosed && <MorningBrief />}
+        {!viewingIndex && !hasData && !isLoading && user && !userPrefs.briefClosed && <MorningBrief />}
 
         {/* Market Pulse dashboard — visible on landing only */}
-        {!hasData && !isLoading && (
+        {!viewingIndex && !hasData && !isLoading && (
           <section aria-labelledby="market-pulse-heading" className="k-market-section">
             <div className="k-section-heading">
               <h2 id="market-pulse-heading">Market pulse</h2>
@@ -722,7 +737,7 @@ export default function App() {
         )}
 
         {/* Onboarding banner — first visit only */}
-        {!hasData && !isLoading && !onboarded && (
+        {!viewingIndex && !hasData && !isLoading && !onboarded && (
           <OnboardingBanner onDismiss={() => {
             localStorage.setItem('kairo_onboarded', '1')
             setOnboarded(true)
@@ -731,7 +746,7 @@ export default function App() {
 
         {/* Legacy close-wrap card — Morning Brief covers the open-brief case;
             keep the close wrap for after-hours users who want the recap. */}
-        {!hasData && !isLoading && user && (
+        {!viewingIndex && !hasData && !isLoading && user && (
           <DailyBriefCard userId={user.id} kind="close" onJumpToTicker={handleSearch} />
         )}
 
@@ -739,7 +754,7 @@ export default function App() {
             for users with no fires yet. When present, sits right after the
             close-wrap so it's the FIRST thing a returning user sees under
             the brief: what did Kairo notice while you were away. */}
-        {!hasData && !isLoading && user && (
+        {!viewingIndex && !hasData && !isLoading && user && (
           <RecentSignals onOpenTicker={handleSearch} />
         )}
 
@@ -747,12 +762,12 @@ export default function App() {
             handleSearch already runs the free-tier quota check, so browsing
             movers doesn't bypass the daily search cap. Signed-in users only:
             anonymous users still see the full brand hero + search. */}
-        {!hasData && !isLoading && user && (
+        {!viewingIndex && !hasData && !isLoading && user && (
           <MarketMovers onSelect={handleSearch} />
         )}
 
         {/* Watchlist — visible on landing only, above market pulse */}
-        {!hasData && !isLoading && !watchlistLoading && !watchlistError && watchlistRows.length > 0 && (
+        {!viewingIndex && !hasData && !isLoading && !watchlistLoading && !watchlistError && watchlistRows.length > 0 && (
           <Watchlist
             rows={watchlistRows}
             quotes={watchlistQuotes.data ?? []}
@@ -765,7 +780,7 @@ export default function App() {
         )}
 
         {/* Watchlist Sentiment — shown when watchlist has tickers */}
-        {!hasData && !isLoading && watchlistRows.length > 0 && (
+        {!viewingIndex && !hasData && !isLoading && watchlistRows.length > 0 && (
           <WatchlistSentiment tickers={watchlistRows.map(r => r.ticker)} />
         )}
 
@@ -788,6 +803,12 @@ export default function App() {
             <span className="shrink-0 mt-0.5">⚠</span>
             <span>{error}</span>
           </div>
+        )}
+
+        {ticker && (hasData || viewingIndex || error) && !loading.market && (
+          <ErrorBoundary>
+            <TickerOverview key={ticker} ticker={ticker} marketProfile={marketData?.profile} onSearch={handleSearch} />
+          </ErrorBoundary>
         )}
 
         {/* Results */}

@@ -1,0 +1,5 @@
+# Search overviews
+- Short editorial descriptions and index aliases live in `src/data/tickerProfiles.js`. The search API also uses the bundled S&P 500 roster for name and industry context, then Finnhub for other autocomplete matches.
+- Uncurated ticker pages use the same search API's overview action to fetch company/ETF profile context from Yahoo Finance. The existing analysis, quota and trading workflows are unchanged for regular tickers. An index resolves only to a read-only benchmark overview, never equity analysis.
+- `src/data/tickerHoldings.js` contains curated snapshots. When updating, transcribe from the issuer or index provider, keep the actual statement date, and confirm the weights describe the ticker shown, not a tracker or the related index. The UI shows the sum of displayed weights, not a total holding count or live quote.
+- There is no scheduled refresh in this version. Other funds show a source link where available instead of inferred weights. No database migration or additional API key is required.

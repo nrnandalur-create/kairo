@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { exactSearchMatch, getTickerProfile, profileSearch } from '../data/tickerProfiles'
 
 // Searchable library of popular symbols. Stocks + ETFs across sectors with
 // real company / fund names so users can type either ("apple" or "AAPL",
@@ -321,7 +322,7 @@ function ResultRow({ item, active, onSelect }) {
 
       {/* Trailing badge: exchange or hint */}
       {item.kind === 'ticker' && (
-        <span className="shrink-0 font-mono text-[10px] font-semibold tracking-[0.14em] text-[var(--c-text-muted)]">{item.ex}</span>
+        <span className="shrink-0 font-mono text-[10px] font-semibold tracking-[0.14em] text-[var(--c-text-muted)]">{item.type || item.ex}</span>
       )}
       {item.kind === 'recent' && (
         <span className="shrink-0 text-[10px] uppercase tracking-[0.14em] text-[var(--c-text-muted)]">Recent</span>
@@ -347,13 +348,18 @@ function GroupHeader({ children }) {
 export default function CommandPalette({ open, onClose, onSelectTicker, onJumpTo }) {
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
+  const [remote, setRemote] = useState(null)
   const inputRef = useRef(null)
   const listRef  = useRef(null)
   const recent   = useMemo(getRecent, [open])
 
   // Build full result list, then filter
   const all = useMemo(() => {
-    const tickerKey = new Set(POPULAR.map(p => p.sym))
+    const tickers = POPULAR.map(p => {
+      const profile = getTickerProfile(p.sym)
+      return { kind: 'ticker', ...p, type: profile?.type, sub: profile?.blurb }
+    })
+    const tickerKey = new Set(tickers.map(p => p.sym))
     const recentTickers = recent
       .filter(sym => sym && typeof sym === 'string')
       .filter(sym => !tickerKey.has(sym))   // dedupe vs POPULAR
@@ -361,20 +367,43 @@ export default function CommandPalette({ open, onClose, onSelectTicker, onJumpTo
 
     return {
       recent:   recentTickers,
-      tickers:  POPULAR.map(p => ({ kind: 'ticker', ...p })),
+      tickers,
       sections: SECTIONS.map(s => ({ kind: 'section', ...s })),
     }
   }, [recent])
 
+  useEffect(() => {
+    const q = query.trim()
+    if (!open || q.length < 2 || profileSearch(q).some(r => exactSearchMatch(q, r.symbol, r.name))) return
+    const controller = new AbortController()
+    const id = setTimeout(async () => {
+      try {
+        const r = await fetch(`/api/search?q=${encodeURIComponent(q)}`, { signal: controller.signal })
+        if (!r.ok) return
+        const data = await r.json()
+        if (!controller.signal.aborted) {
+          setRemote({ q, rows: data.results ?? [] })
+          setActive(0)
+        }
+      } catch { /* The local ticker library is still usable. */ }
+    }, 280)
+    return () => { clearTimeout(id); controller.abort() }
+  }, [open, query])
+
   const filtered = useMemo(() => {
     const q = query.trim()
-    const f = {
-      recent:   all.recent  .filter(i => fuzzy(q, i.sym)),
-      tickers:  all.tickers .filter(i => fuzzy(q, i.sym, i.name)),
+    const hits = new Map()
+    const fromResult = r => ({ kind: 'ticker', sym: r.symbol, name: r.name, sub: r.blurb, type: r.type })
+    for (const r of profileSearch(q)) hits.set(r.symbol, fromResult(r))
+    for (const r of (remote?.q === q ? remote.rows : [])) if (!hits.has(r.symbol)) hits.set(r.symbol, fromResult(r))
+    for (const i of all.tickers) if (fuzzy(q, i.sym, i.name) && !hits.has(i.sym)) hits.set(i.sym, i)
+    return {
+      recent: all.recent.filter(i => fuzzy(q, i.sym) && !hits.has(i.sym)),
+      tickers: [...hits.values()].sort((a, b) =>
+        Number(Boolean(exactSearchMatch(q, b.sym, b.name))) - Number(Boolean(exactSearchMatch(q, a.sym, a.name)))),
       sections: all.sections.filter(i => fuzzy(q, i.label, i.sub, i.key)),
     }
-    return f
-  }, [all, query])
+  }, [all, query, remote])
 
   // "Search anything" fallback. If the user typed something that looks like a
   // valid ticker shape but it isn't in the curated list, surface a synthetic
@@ -385,11 +414,11 @@ export default function CommandPalette({ open, onClose, onSelectTicker, onJumpTo
     if (!/^[A-Z]{1,5}(\.[A-Z]{1,2})?$/.test(upper)) return null
     const knownSyms = new Set([
       ...all.recent  .map(i => i.sym),
-      ...all.tickers.map(i => i.sym),
+      ...filtered.tickers.map(i => i.sym),
     ])
     if (knownSyms.has(upper)) return null
     return { kind: 'search', sym: upper, sub: 'Look up via Finnhub / Yahoo' }
-  }, [query, all])
+  }, [query, all, filtered.tickers])
 
   // Flat list in render order — what arrow keys + Enter operate on.
   // The synthetic search row goes first so Enter on an unknown symbol "just works".
@@ -407,6 +436,7 @@ export default function CommandPalette({ open, onClose, onSelectTicker, onJumpTo
   useEffect(() => {
     if (!open) {
       setQuery('')
+      setRemote(null)
       setActive(0)
       return
     }
@@ -493,9 +523,10 @@ export default function CommandPalette({ open, onClose, onSelectTicker, onJumpTo
           </svg>
           <input
             ref={inputRef}
+            aria-label="Search stocks, funds, and indexes"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search ticker or jump to section…"
+            placeholder="Search stocks, funds, indexes…"
             className="flex-1 bg-transparent text-sm text-[var(--c-text)] placeholder:text-[var(--c-text-faint)] outline-none"
           />
           <span className="font-mono text-[10px] font-semibold tracking-[0.14em] uppercase text-[var(--c-text-muted)] border border-[var(--c-border-strong)] rounded px-1.5 py-0.5">
