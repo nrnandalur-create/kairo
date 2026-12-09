@@ -43,7 +43,7 @@ const TIMEFRAMES = [
 export default function CandleChart({ candles, synthetic }) {
   const containerRef = useRef(null)
   const bandsRef     = useRef(null)
-  const [showBands, setShowBands] = useState(true)
+  const [showBands, setShowBands] = useState(false)
   const [tf, setTf] = useState('1M')
   const { theme } = usePrefs()
 
@@ -89,7 +89,7 @@ export default function CandleChart({ candles, synthetic }) {
       handleScroll: true,
       handleScale: true,
       width: containerRef.current.clientWidth,
-      height: 420,
+      height: containerRef.current.clientHeight,
     })
 
     const candleSeries = chart.addSeries(CandlestickSeries, {
@@ -131,7 +131,7 @@ export default function CandleChart({ candles, synthetic }) {
     chart.timeScale().fitContent()
 
     const observer = new ResizeObserver(() => {
-      if (containerRef.current) chart.applyOptions({ width: containerRef.current.clientWidth })
+      if (containerRef.current) chart.applyOptions({ width: containerRef.current.clientWidth, height: containerRef.current.clientHeight })
     })
     observer.observe(containerRef.current)
 
@@ -152,10 +152,10 @@ export default function CandleChart({ candles, synthetic }) {
   }, [showBands])
 
   return (
-    <div className="w-full glass-card rounded-xl overflow-hidden animate-enter">
+    <div className="k-research-surface k-research-chart">
       <div className="px-4 sm:px-5 pt-4 pb-3 flex items-center justify-between flex-wrap gap-3">
         <div className="flex items-center gap-2">
-          <span className="text-[11px] font-semibold text-[var(--c-text-faint)] uppercase tracking-[0.12em]">Price Chart</span>
+          <h2>Price chart</h2>
           {unavailable && <UnavailableBadge />}
         </div>
         {/* Unified control bar — TF pills and BB toggle live in the same
@@ -163,16 +163,14 @@ export default function CandleChart({ candles, synthetic }) {
             differently-sized groups floating next to each other. Hidden when
             there's no real chart to control. */}
         {!unavailable && (
-        <div className="flex items-center gap-0.5 bg-[var(--c-input-bg)] border border-[var(--c-input-border)] rounded-lg p-0.5">
+        <div className="k-research-chart-controls">
           {TIMEFRAMES.map(({ label }) => (
             <button
               key={label}
               onClick={() => setTf(label)}
-              className={`text-[11px] font-semibold px-2.5 h-7 rounded-md transition-all duration-150 cursor-pointer active:scale-[0.94] ${
-                tf === label
-                  ? 'bg-[#22B585] text-white shadow-[0_0_8px_rgba(29,158,117,0.3)]'
-                  : 'text-[var(--c-text-faint)] hover:text-[var(--c-text)] hover:bg-[var(--c-card)]'
-              }`}
+              type="button"
+              aria-pressed={tf === label}
+              className="k-research-chart-control"
             >
               {label}
             </button>
@@ -184,11 +182,9 @@ export default function CandleChart({ candles, synthetic }) {
             disabled={!candles?.length}
             aria-pressed={showBands}
             title={showBands ? 'Hide Bollinger Bands' : 'Show Bollinger Bands'}
-            className={`text-[11px] font-semibold px-2.5 h-7 rounded-md transition-all duration-150 cursor-pointer active:scale-[0.94] disabled:opacity-40 disabled:cursor-not-allowed ${
-              showBands
-                ? 'bg-[#22B585] text-white shadow-[0_0_8px_rgba(29,158,117,0.3)]'
-                : 'text-[var(--c-text-faint)] hover:text-[var(--c-text)] hover:bg-[var(--c-card)]'
-            }`}
+            type="button"
+            aria-label="Bollinger Bands"
+            className="k-research-chart-control"
           >
             BB
           </button>
@@ -208,7 +204,7 @@ export default function CandleChart({ candles, synthetic }) {
           </UnavailableNotice>
         </div>
       ) : (
-        <div ref={containerRef} className="w-full" />
+        <div ref={containerRef} className="k-research-chart-canvas" />
       )}
     </div>
   )

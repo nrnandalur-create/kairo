@@ -1,7 +1,6 @@
 import { useState, useEffect, useRef, lazy, Suspense } from 'react'
 import ErrorBoundary from './components/ErrorBoundary'
 import KairoLogo from './components/KairoLogo'
-import TickerSearch from './components/TickerSearch'
 import TickerOverview from './components/TickerOverview'
 import { indexSymbol } from './data/tickerProfiles'
 import MetricsBar from './components/MetricsBar'
@@ -47,6 +46,7 @@ import InsiderTrades from './components/InsiderTrades'
 const SectorHeatmap = lazy(() => import('./components/SectorHeatmap'))
 const CompareView   = lazy(() => import('./components/CompareView'))
 import WorkspaceIntro from './components/WorkspaceIntro'
+import { ResearchSignals, ResearchTabs, ResearchTickerHeader } from './components/ResearchTicker'
 import MarketStatusPill from './components/MarketStatusPill'
 import AIChat from './components/AIChat'
 import CommandPalette from './components/CommandPalette'
@@ -61,7 +61,6 @@ import SettingsModal from './components/SettingsModal'
 import AboutModal from './components/AboutModal'
 import MyPosition from './components/MyPosition'
 import VerdictMemory from './components/VerdictMemory'
-import StickyTickerBar from './components/StickyTickerBar'
 import DailyBriefCard from './components/DailyBriefCard'
 import MorningBrief from './components/MorningBrief'
 import MarketMovers from './components/MarketMovers'
@@ -88,6 +87,8 @@ function BookmarkButton({ saved, onToggle }) {
   return (
     <button
       onClick={onToggle}
+      type="button"
+      aria-label={saved ? 'Remove from watchlist' : 'Add to watchlist'}
       title={saved ? 'Remove from watchlist' : 'Add to watchlist'}
       className={`flex items-center justify-center w-11 h-11 sm:w-9 sm:h-9 shrink-0 rounded-lg border transition-all duration-150 cursor-pointer ${
         saved
@@ -129,7 +130,9 @@ export default function App() {
   const [analysisData,  setAnalysisData]  = useState(null)
   const [analysisError, setAnalysisError] = useState(null)
   const [previousVerdict, setPreviousVerdict] = useState(null)
-  const [bottomTab, setBottomTab] = useState('news')  // tabbed bottom shelf: news | insider | options | covered-calls
+  const [bottomTab, setBottomTab] = useState('news')
+  const [researchTab, setResearchTab] = useState('overview')
+  const [researchJump, setResearchJump] = useState(null)
   const [fundamentalsData, setFundamentalsData] = useState(null)
   const [error, setError]       = useState(null)
 
@@ -224,6 +227,9 @@ export default function App() {
     const isCurrent = () => searchAbortRef.current === controller && !signal.aborted
 
     setTicker(sym)
+    setResearchTab('overview')
+    setBottomTab('news')
+    window.scrollTo({ top: 0, behavior: 'instant' })
     setError(null)
     setAiData(null)
     setAiError(null)
@@ -273,7 +279,7 @@ export default function App() {
         marketPayload = await fetchMarket(sym, { signal })
         if (!isCurrent()) return
       }
-      const { quote, profile, metrics, candles, synthetic, syntheticReason, news } = marketPayload
+      const { quote, profile, metrics, candles, synthetic } = marketPayload
 
       if (!quote || quote.c == null) {
         if (!isCurrent()) return
@@ -409,6 +415,7 @@ export default function App() {
     searchAbortRef.current?.abort('ticker:home')
     if (window.location.pathname.startsWith('/t/')) window.history.replaceState(null, '', '/')
     setTicker(null)
+    window.scrollTo({ top: 0, behavior: 'instant' })
     setMarketData(null)
     setAiData(null)
     setAiError(null)
@@ -419,17 +426,25 @@ export default function App() {
     setLoading(LOADING_NONE)
   }
 
-  const scrollTo = (id) =>
-    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  useEffect(() => {
+    if (!researchJump) return
+    const target = document.getElementById(researchJump.id)
+    if (!target) return
+    target.focus({ preventScroll: true })
+    target.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
+  }, [researchJump])
 
   const handleAlerts = () => {
-    if (hasData) scrollTo('section-alerts')
-    else toast.show('Search a ticker to set price alerts')
+    if (!hasData) return toast.show('Search a ticker to set price alerts')
+    setResearchTab('technicals')
+    setResearchJump({ id: 'section-alerts' })
   }
 
   const handleNews = () => {
-    if (hasData) scrollTo('section-news')
-    else toast.show('Search a ticker to view news')
+    if (!hasData) return toast.show('Search a ticker to view news')
+    setResearchTab('news')
+    setBottomTab('news')
+    setResearchJump({ id: 'section-news' })
   }
 
   // User preferences (refresh interval + stale threshold + theme + glass)
@@ -612,23 +627,10 @@ export default function App() {
   return (
     <div className="k-workspace min-h-screen text-[var(--c-text)] flex flex-col lg:pb-9">
 
-      {/* Sticky context rail — slides down on scroll past the MetricsBar.
-          Pure presentational; renders nothing when no ticker is loaded. */}
-      {hasData && (
-        <StickyTickerBar
-          ticker={ticker}
-          quote={marketData?.quote}
-          profile={marketData?.profile}
-          candles={marketData?.candles}
-          synthetic={marketData?.synthetic}
-          onJumpToTop={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-        />
-      )}
-
       <Nav activeKey={activeNav} onSelect={handleJumpTo} />
 
       {/* ── Header ── */}
-      <header className="k-topbar glass sticky top-0 z-20">
+      <header className="k-topbar k-research-topbar sticky top-0 z-20">
         <div className="k-frame mx-auto flex items-center gap-2 sm:gap-4 min-w-0">
           <button
             onClick={handleHome}
@@ -660,34 +662,6 @@ export default function App() {
               <span className="hidden xl:inline">Quick search</span>
               <kbd className="hidden xl:inline">⌘ K</kbd>
             </button>
-            {hasData && (
-              <>
-                <div className="hidden md:flex items-center gap-2 min-w-0">
-                  {ticker && (
-                    <span className="font-mono text-sm font-black text-[var(--c-text-strong)] tracking-[0.04em] shrink-0">
-                      {ticker}
-                    </span>
-                  )}
-                  {ticker && marketData.profile?.name && <span className="text-[var(--c-text-fainter)] shrink-0">·</span>}
-                  {marketData.profile?.name && (
-                    <span className="text-sm text-[var(--c-text)] font-semibold truncate max-w-[160px]">{marketData.profile.name}</span>
-                  )}
-                  {marketData.profile?.exchange && (
-                    <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-[var(--c-chip-bg)] text-[var(--c-text-faint)] uppercase tracking-widest border border-[var(--c-border-strong)] shrink-0">
-                      {marketData.profile.exchange}
-                    </span>
-                  )}
-                </div>
-                <BookmarkButton
-                  saved={watchlistRows.some(w => w.ticker === ticker)}
-                  onToggle={() => watchlistRows.some(w => w.ticker === ticker) ? removeTicker(ticker) : addTicker(ticker)}
-                />
-                {/* Inline search — hidden on mobile (palette btn covers it); tablet+desktop see full form. */}
-                <div className="hidden sm:block">
-                  <TickerSearch onSearch={handleSearch} loading={isLoading} />
-                </div>
-              </>
-            )}
             {isPro && <ProBadge />}
             {!isPro && user && (
               <button
@@ -717,106 +691,51 @@ export default function App() {
         )}
 
         {!viewingIndex && !hasData && !isLoading && (
-          <WorkspaceIntro
-            guest={!user}
-            onSearch={handleSearch}
-            recentTickers={recentTickers}
-            onScan={() => setScanOpen(true)}
-            onTrack={() => setTrackRecordOpen(true)}
-            onTour={() => setTourOpen(true)}
-            onShowBrief={user && userPrefs.briefClosed ? () => prefs.set('briefClosed', false) : undefined}
-          />
+          <div className="k-research-home">
+            <WorkspaceIntro guest={!user} onSearch={handleSearch} recentTickers={recentTickers}
+              onScan={() => setScanOpen(true)} onTrack={() => setTrackRecordOpen(true)} onTour={() => setTourOpen(true)}
+              onShowBrief={user && userPrefs.briefClosed ? () => prefs.set('briefClosed', false) : undefined} />
+
+            {(user || watchlistRows.length > 0) && <div className="k-research-dashboard">
+              <Watchlist rows={watchlistRows} loading={watchlistLoading || watchlistQuotes.status === 'loading'}
+                error={watchlistError} quoteError={watchlistQuotes.status === 'error'}
+                quotes={watchlistQuotes.data ?? []} onSelect={handleSearch} onRemove={removeTicker}
+                onNoteUpdate={updateNote} onAlertUpdate={user ? setWatchlistAlert : undefined} />
+              {user && <WatchlistBriefing rows={watchlistRows} watchlistLoading={watchlistLoading} watchlistError={watchlistError}
+                quotes={watchlistQuotes} calendar={watchlistEarnings} onSelect={handleSearch} />}
+            </div>}
+
+            <section aria-labelledby="market-pulse-heading" className="k-market-section">
+              <div className="k-section-heading">
+                <h2 id="market-pulse-heading">Market pulse</h2>
+                <p>Benchmark ETFs, movers, and market breadth.</p>
+              </div>
+              <MarketPulse />
+            </section>
+
+            {user && <>
+              <SavedScanDigest userId={user.id} onOpenScan={() => setScanOpen(true)} onAnalyze={handleSearch} />
+              <EarningsReactions tickers={watchlistRows.map(row => row.ticker)} onSelect={handleSearch} />
+              {!userPrefs.briefClosed && <MorningBrief />}
+              <DailyBriefCard userId={user.id} kind="close" onJumpToTicker={handleSearch} />
+              <RecentSignals onOpenTicker={handleSearch} />
+              <MarketMovers onSelect={handleSearch} />
+            </>}
+            {watchlistRows.length > 0 && <WatchlistSentiment tickers={watchlistRows.map(r => r.ticker)} />}
+            {!onboarded && <OnboardingBanner onDismiss={() => {
+              localStorage.setItem('kairo_onboarded', '1')
+              setOnboarded(true)
+            }} />}
+          </div>
         )}
 
-        {!viewingIndex && !hasData && !isLoading && user && (
-          <WatchlistBriefing
-            rows={watchlistRows}
-            watchlistLoading={watchlistLoading}
-            watchlistError={watchlistError}
-            quotes={watchlistQuotes}
-            calendar={watchlistEarnings}
-            onSelect={handleSearch}
-          />
-        )}
-
-        {!viewingIndex && !hasData && !isLoading && user && (
-          <>
-            <SavedScanDigest userId={user.id} onOpenScan={() => setScanOpen(true)} onAnalyze={handleSearch} />
-            <EarningsReactions tickers={watchlistRows.map(row => row.ticker)} onSelect={handleSearch} />
-          </>
-        )}
-
-        {!viewingIndex && !hasData && !isLoading && user && !userPrefs.briefClosed && <MorningBrief />}
-
-        {/* Market Pulse dashboard — visible on landing only */}
-        {!viewingIndex && !hasData && !isLoading && (
-          <section aria-labelledby="market-pulse-heading" className="k-market-section">
-            <div className="k-section-heading">
-              <h2 id="market-pulse-heading">Market pulse</h2>
-              <p>Benchmark ETFs, movers, and market breadth.</p>
-            </div>
-            <MarketPulse />
-          </section>
-        )}
-
-        {/* Onboarding banner — first visit only */}
-        {!viewingIndex && !hasData && !isLoading && !onboarded && (
-          <OnboardingBanner onDismiss={() => {
-            localStorage.setItem('kairo_onboarded', '1')
-            setOnboarded(true)
-          }} />
-        )}
-
-        {/* Legacy close-wrap card — Morning Brief covers the open-brief case;
-            keep the close wrap for after-hours users who want the recap. */}
-        {!viewingIndex && !hasData && !isLoading && user && (
-          <DailyBriefCard userId={user.id} kind="close" onJumpToTicker={handleSearch} />
-        )}
-
-        {/* Recent Signals — proactive alert history for the user. Silent
-            for users with no fires yet. When present, sits right after the
-            close-wrap so it's the FIRST thing a returning user sees under
-            the brief: what did Kairo notice while you were away. */}
-        {!viewingIndex && !hasData && !isLoading && user && (
-          <RecentSignals onOpenTicker={handleSearch} />
-        )}
-
-        {/* Market Movers front door — top gainers + losers, one tap to analyze.
-            handleSearch already runs the free-tier quota check, so browsing
-            movers doesn't bypass the daily search cap. Signed-in users only:
-            anonymous users still see the full brand hero + search. */}
-        {!viewingIndex && !hasData && !isLoading && user && (
-          <MarketMovers onSelect={handleSearch} />
-        )}
-
-        {/* Watchlist — visible on landing only, above market pulse */}
-        {!viewingIndex && !hasData && !isLoading && !watchlistLoading && !watchlistError && watchlistRows.length > 0 && (
-          <Watchlist
-            rows={watchlistRows}
-            quotes={watchlistQuotes.data ?? []}
-            loading={watchlistQuotes.status === 'loading'}
-            onSelect={handleSearch}
-            onRemove={removeTicker}
-            onNoteUpdate={updateNote}
-            onAlertUpdate={user ? setWatchlistAlert : undefined}
-          />
-        )}
-
-        {/* Watchlist Sentiment — shown when watchlist has tickers */}
-        {!viewingIndex && !hasData && !isLoading && watchlistRows.length > 0 && (
-          <WatchlistSentiment tickers={watchlistRows.map(r => r.ticker)} />
-        )}
-
-        {/* Loading — market data */}
         {loading.market && (
-          <div className="flex flex-col items-center gap-5 py-32 animate-fade">
-            <div className="relative w-10 h-10">
-              <div className="absolute inset-0 rounded-full border border-[var(--c-border)]" />
-              <div className="absolute inset-0 rounded-full border-2 border-transparent border-t-[#22B585] animate-spin" />
+          <div role="status" className="k-research-loading">
+            <p>Loading <strong>{ticker}</strong> market data…</p>
+            <div aria-hidden="true" className="k-research-loading-grid">
+              <div className="k-research-surface"><div className="k-research-load-bar" /><div className="k-research-load-chart" /></div>
+              <div className="k-research-surface"><div className="k-research-load-bar" /><div className="k-research-load-bar" /><div className="k-research-load-bar" /></div>
             </div>
-            <p className="text-sm text-[var(--c-text-faint)]">
-              Analyzing <span className="text-[var(--c-text)] font-semibold">{ticker}</span>
-            </p>
           </div>
         )}
 
@@ -828,128 +747,112 @@ export default function App() {
           </div>
         )}
 
-        {ticker && (hasData || viewingIndex || error) && !loading.market && (
+        {ticker && !hasData && (viewingIndex || error) && !loading.market && (
           <ErrorBoundary>
             <TickerOverview key={ticker} ticker={ticker} marketProfile={marketData?.profile} onSearch={handleSearch} />
           </ErrorBoundary>
         )}
 
-        {/* Results */}
         {hasData && !loading.market && (
           <ErrorBoundary>
-            {/* Full width — Price + Metrics */}
-            <MetricsBar
-              ticker={ticker}
-              quote={marketData.quote}
-              profile={marketData.profile}
-              metrics={marketData.metrics}
-              candles={marketData.candles}
-              asOf={marketData.fetchedAt}
-              synthetic={marketData.synthetic}
-              fundamentalsData={fundamentalsData}
-            />
-
-            {/* Two-column on desktop: left = chart/indicators, right = AI */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-4 items-start">
-
-              {/* Left column — "the data": chart, technicals, fundamentals,
-                  and the user-set price levels they're watching. */}
-              <div className="flex flex-col gap-3 sm:gap-4">
-                <ErrorBoundary>
-                  <CandleChart candles={marketData.candles} synthetic={marketData.synthetic} />
-                </ErrorBoundary>
-                <IndicatorsGrid
-                  candles={marketData.candles}
-                  loading={false}
-                  asOf={marketData.fetchedAt}
-                  synthetic={marketData.synthetic}
-                  syntheticReason={marketData.syntheticReason}
-                  currentPrice={marketData.quote?.c}
-                />
-                <CandlePatterns data={aiData?.patterns} loading={loading.ai} />
-                <SupportResistance
-                  candles={marketData.candles}
-                  currentPrice={marketData.quote?.c}
-                  asOf={marketData.fetchedAt}
-                  synthetic={marketData.synthetic}
-                />
-                {/* Future-facing pair — analyst targets + next earnings.
-                    Both compact; share a row at sm+ so they don't each
-                    occupy a full-width slot. */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
-                  <PriceTargets
-                    data={fundamentalsData?.targets}
-                    currentPrice={marketData.quote?.c}
-                    loading={loading.ai}
-                  />
-                  <EarningsCalendar data={fundamentalsData?.earnings} loading={loading.ai} />
-                </div>
-                <div id="section-alerts">
-                  <PriceAlertForm
-                    ticker={ticker}
-                    currentPrice={marketData.quote?.c}
-                    getAlert={alerts.getAlert}
-                    setAlert={alerts.setAlert}
-                    clearAlert={alerts.clearAlert}
-                  />
-                </div>
-              </div>
-
-              {/* Right column — "Kairo + You": the AI's read on the ticker
-                  and how it lands against the user's actual position. */}
-              <div className="flex flex-col gap-3 sm:gap-4">
-                {previousVerdict && aiData && (
-                  <VerdictMemory
-                    previous={previousVerdict}
-                    current={aiData}
-                    currentPrice={marketData.quote?.c}
-                  />
-                )}
-                {/* Free users can reveal ONE AI Recommendation per day.
-                    After that, the panel renders inside an UpgradeOverlay. */}
-                {isPro || quota.canRevealVerdict ? (
-                  <Recommendation
-                    data={aiData}
-                    loading={loading.ai}
-                    error={aiError}
-                    asOf={aiData?.fetchedAt}
-                    ticker={ticker}
-                    synthetic={marketData?.synthetic}
-                    onCompare={(tickers) => { setCompareSeed(tickers); setCompareOpen(true) }}
-                  />
-                ) : (
-                  <UpgradeOverlay
-                    title="More AI Recommendations"
-                    subtitle={`You've used your ${quota.limits.verdict} free verdict today. Upgrade for unlimited BUY/SELL/HOLD calls with entry + stop reasoning.`}
-                  >
-                    <Recommendation
-                      data={aiData}
-                      loading={loading.ai}
-                      error={aiError}
-                      asOf={aiData?.fetchedAt}
-                      ticker={ticker}
-                      synthetic={marketData?.synthetic}
-                      onCompare={(tickers) => { setCompareSeed(tickers); setCompareOpen(true) }}
+            <div className="k-research-stock">
+              <ResearchTickerHeader ticker={ticker} market={marketData} fundamentals={fundamentalsData} onHome={handleHome}
+                bookmark={<BookmarkButton saved={watchlistRows.some(w => w.ticker === ticker)}
+                  onToggle={() => watchlistRows.some(w => w.ticker === ticker) ? removeTicker(ticker) : addTicker(ticker)} />} />
+              <ResearchTabs selected={researchTab} onChange={setResearchTab}>{{
+                overview: <>
+                  <div className="k-research-overview">
+                    <ErrorBoundary>
+                      <CandleChart key={ticker} candles={marketData.candles} synthetic={marketData.synthetic} />
+                    </ErrorBoundary>
+                    <div className="k-research-context">
+                      <TickerOverview key={ticker} ticker={ticker} marketProfile={marketData.profile} onSearch={handleSearch} compact />
+                      <ResearchSignals market={marketData} />
+                    </div>
+                  </div>
+                  <div className="k-research-recommendation">
+                    {previousVerdict && aiData && (
+                      <VerdictMemory
+                        previous={previousVerdict}
+                        current={aiData}
+                        currentPrice={marketData.quote?.c}
+                      />
+                    )}
+                    {/* Free users can reveal ONE AI Recommendation per day.
+                        After that, the panel renders inside an UpgradeOverlay. */}
+                    {isPro || quota.canRevealVerdict ? (
+                      <Recommendation
+                        data={aiData}
+                        loading={loading.ai}
+                        error={aiError}
+                        asOf={aiData?.fetchedAt}
+                        ticker={ticker}
+                        synthetic={marketData?.synthetic}
+                        onCompare={(tickers) => { setCompareSeed(tickers); setCompareOpen(true) }}
+                      />
+                    ) : (
+                      <UpgradeOverlay
+                        title="More AI Recommendations"
+                        subtitle={`You've used your ${quota.limits.verdict} free verdict today. Upgrade for unlimited BUY/SELL/HOLD calls with entry + stop reasoning.`}
+                      >
+                        <Recommendation
+                          data={aiData}
+                          loading={loading.ai}
+                          error={aiError}
+                          asOf={aiData?.fetchedAt}
+                          ticker={ticker}
+                          synthetic={marketData?.synthetic}
+                          onCompare={(tickers) => { setCompareSeed(tickers); setCompareOpen(true) }}
+                        />
+                      </UpgradeOverlay>
+                    )}
+                  </div>
+                </>,
+                technicals: <>
+                  <MetricsBar quote={marketData.quote} profile={marketData.profile} metrics={marketData.metrics}
+                    candles={marketData.candles} synthetic={marketData.synthetic} />
+                  <div className="k-research-detail-grid">
+                    <IndicatorsGrid
+                      candles={marketData.candles}
+                      loading={false}
+                      asOf={marketData.fetchedAt}
+                      synthetic={marketData.synthetic}
+                      syntheticReason={marketData.syntheticReason}
+                      currentPrice={marketData.quote?.c}
                     />
-                  </UpgradeOverlay>
-                )}
-                {/* AI Analysis is Pro-gated. Free users see the panel
-                    blurred with an upgrade CTA on top. */}
-                {isPro ? (
-                  <AIAnalysis
-                    data={analysisData}
-                    loading={loading.ai}
-                    error={analysisError}
-                    asOf={analysisData?.fetchedAt}
-                    verdict={aiData?.verdict}
-                    confidence={aiData?.confidence}
-                    synthetic={marketData?.synthetic}
-                  />
-                ) : (
-                  <UpgradeOverlay
-                    title="AI Analysis — full technical workup"
-                    subtitle="Get the per-indicator breakdown, agreement/contradiction confluence, and range + fundamentals context. Pro only."
-                  >
+                    <CandlePatterns data={aiData?.patterns} loading={loading.ai} />
+                    <SupportResistance
+                      candles={marketData.candles}
+                      currentPrice={marketData.quote?.c}
+                      asOf={marketData.fetchedAt}
+                      synthetic={marketData.synthetic}
+                    />
+                    {/* Future-facing pair — analyst targets + next earnings.
+                        Both compact; share a row at sm+ so they don't each
+                        occupy a full-width slot. */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+                      <PriceTargets
+                        data={fundamentalsData?.targets}
+                        currentPrice={marketData.quote?.c}
+                        loading={loading.ai}
+                      />
+                      <EarningsCalendar data={fundamentalsData?.earnings} loading={loading.ai} />
+                    </div>
+                    <div id="section-alerts" className="k-research-jump" tabIndex={-1}>
+                      <PriceAlertForm
+                        ticker={ticker}
+                        currentPrice={marketData.quote?.c}
+                        getAlert={alerts.getAlert}
+                        setAlert={alerts.setAlert}
+                        clearAlert={alerts.clearAlert}
+                      />
+                    </div>
+                  </div>
+                </>,
+                analysis: <div className="k-research-detail-grid">
+                  {/* AI Analysis is Pro-gated. Free users see the panel
+                      blurred with an upgrade CTA on top. */}
+                  {isPro ? (
                     <AIAnalysis
                       data={analysisData}
                       loading={loading.ai}
@@ -959,92 +862,91 @@ export default function App() {
                       confidence={aiData?.confidence}
                       synthetic={marketData?.synthetic}
                     />
-                  </UpgradeOverlay>
-                )}
-                {ticker && (
-                  <MyPosition
-                    ticker={ticker}
-                    aiData={aiData}
-                    currentPrice={marketData.quote?.c}
-                    userId={user?.id}
-                  />
-                )}
-                {aiData && <AIChat ticker={ticker} context={aiData} />}
-              </div>
-            </div>
-
-            {/* Bottom shelf — was four stacked full-width cards (~2000px
-                of vertical scroll); now a tabbed surface so the user can
-                browse in place. Only the active tab mounts (saves render
-                cost on the heavier options/covered-calls tabs). */}
-            <div id="section-news" className="w-full flex flex-col gap-3 animate-enter">
-              <div className="flex items-center gap-1 border-b border-[var(--c-border)] overflow-x-auto">
-                {[
-                  { id: 'news',          label: 'News'          },
-                  { id: 'insider',       label: 'Insider'       },
-                  { id: 'options',       label: 'Options'       },
-                  { id: 'covered-calls', label: 'Covered Calls' },
-                ].map(t => {
-                  const active = bottomTab === t.id
-                  return (
-                    <button
-                      key={t.id}
-                      type="button"
-                      onClick={() => setBottomTab(t.id)}
-                      className={`relative px-4 py-2.5 text-[11px] font-bold uppercase tracking-[0.16em] transition-colors shrink-0 cursor-pointer ${
-                        active
-                          ? 'text-[#22B585]'
-                          : 'text-[var(--c-text-faint)] hover:text-[var(--c-text)]'
-                      }`}
+                  ) : (
+                    <UpgradeOverlay
+                      title="AI Analysis — full technical workup"
+                      subtitle="Get the per-indicator breakdown, agreement/contradiction confluence, and range + fundamentals context. Pro only."
                     >
-                      {t.label}
-                      {/* Solid 3px green indicator with rounded top edges —
-                          replaces the thin border-b-2 so the active tab
-                          reads as a real underline, not a border artifact. */}
-                      {active && (
-                        <span
-                          aria-hidden="true"
-                          className="absolute left-2 right-2 -bottom-px h-[3px] bg-[#22B585] rounded-t-full"
-                        />
+                      <AIAnalysis
+                        data={analysisData}
+                        loading={loading.ai}
+                        error={analysisError}
+                        asOf={analysisData?.fetchedAt}
+                        verdict={aiData?.verdict}
+                        confidence={aiData?.confidence}
+                        synthetic={marketData?.synthetic}
+                      />
+                    </UpgradeOverlay>
+                  )}
+                  {ticker && (
+                    <MyPosition
+                      ticker={ticker}
+                      aiData={aiData}
+                      currentPrice={marketData.quote?.c}
+                      userId={user?.id}
+                    />
+                  )}
+                  {aiData && <AIChat ticker={ticker} context={aiData} />}
+                </div>,
+                news:
+                  <div id="section-news" tabIndex={-1} className="k-research-news k-research-jump">
+                    <div className="k-research-news-tabs" aria-label="Market activity views" role="group">
+                      {[
+                        { id: 'news',          label: 'News'          },
+                        { id: 'insider',       label: 'Insider'       },
+                        { id: 'options',       label: 'Options'       },
+                        { id: 'covered-calls', label: 'Covered Calls' },
+                      ].map(t => {
+                        const active = bottomTab === t.id
+                        return (
+                          <button
+                            key={t.id}
+                            type="button"
+                            onClick={() => setBottomTab(t.id)}
+                            aria-pressed={active}
+                            className="k-research-button"
+                          >
+                            {t.label}
+                          </button>
+                        )
+                      })}
+                    </div>
+                    <div>
+                      {/* News stays free — the other three tabs are Pro-gated. */}
+                      {bottomTab === 'news' && <NewsFeed data={marketData.news} loading={loading.ai} asOf={marketData.fetchedAt} />}
+                      {bottomTab === 'insider' && (
+                        isPro
+                          ? <InsiderTrades data={fundamentalsData?.insider} loading={loading.ai && !fundamentalsData} ticker={ticker} />
+                          : <UpgradeOverlay
+                              title="Insider transactions + sentiment"
+                              subtitle="See every Form 4 filing for the ticker, plus a 90-day net-buy vs net-sell dollar sentiment. Pro only."
+                            >
+                              <InsiderTrades data={fundamentalsData?.insider} loading={loading.ai && !fundamentalsData} ticker={ticker} />
+                            </UpgradeOverlay>
                       )}
-                    </button>
-                  )
-                })}
-              </div>
-              <div>
-                {/* News stays free — the other three tabs are Pro-gated. */}
-                {bottomTab === 'news' && <NewsFeed data={marketData.news} loading={loading.ai} asOf={marketData.fetchedAt} />}
-                {bottomTab === 'insider' && (
-                  isPro
-                    ? <InsiderTrades data={fundamentalsData?.insider} loading={loading.ai && !fundamentalsData} ticker={ticker} />
-                    : <UpgradeOverlay
-                        title="Insider transactions + sentiment"
-                        subtitle="See every Form 4 filing for the ticker, plus a 90-day net-buy vs net-sell dollar sentiment. Pro only."
-                      >
-                        <InsiderTrades data={fundamentalsData?.insider} loading={loading.ai && !fundamentalsData} ticker={ticker} />
-                      </UpgradeOverlay>
-                )}
-                {bottomTab === 'options' && (
-                  isPro
-                    ? <OptionsScanner ticker={ticker} currentPrice={marketData.quote?.c} />
-                    : <UpgradeOverlay
-                        title="Options chain — calls + puts"
-                        subtitle="Live strikes, expiries, open interest, and IV for every ticker. Unusual-activity flags included. Pro only."
-                      >
-                        <OptionsScanner ticker={ticker} currentPrice={marketData.quote?.c} />
-                      </UpgradeOverlay>
-                )}
-                {bottomTab === 'covered-calls' && (
-                  isPro
-                    ? <CoveredCallScanner ticker={ticker} currentPrice={marketData.quote?.c} candles={marketData.candles} profile={marketData.profile} />
-                    : <UpgradeOverlay
-                        title="Covered Call scanner"
-                        subtitle="Model your shares + cost basis against real strikes, breakevens, and resistance levels. Pro only."
-                      >
-                        <CoveredCallScanner ticker={ticker} currentPrice={marketData.quote?.c} candles={marketData.candles} profile={marketData.profile} />
-                      </UpgradeOverlay>
-                )}
-              </div>
+                      {bottomTab === 'options' && (
+                        isPro
+                          ? <OptionsScanner ticker={ticker} currentPrice={marketData.quote?.c} />
+                          : <UpgradeOverlay
+                              title="Options chain — calls + puts"
+                              subtitle="Live strikes, expiries, open interest, and IV for every ticker. Unusual-activity flags included. Pro only."
+                            >
+                              <OptionsScanner ticker={ticker} currentPrice={marketData.quote?.c} />
+                            </UpgradeOverlay>
+                      )}
+                      {bottomTab === 'covered-calls' && (
+                        isPro
+                          ? <CoveredCallScanner ticker={ticker} currentPrice={marketData.quote?.c} candles={marketData.candles} profile={marketData.profile} />
+                          : <UpgradeOverlay
+                              title="Covered Call scanner"
+                              subtitle="Model your shares + cost basis against real strikes, breakevens, and resistance levels. Pro only."
+                            >
+                              <CoveredCallScanner ticker={ticker} currentPrice={marketData.quote?.c} candles={marketData.candles} profile={marketData.profile} />
+                            </UpgradeOverlay>
+                      )}
+                    </div>
+                  </div>
+              }}</ResearchTabs>
             </div>
           </ErrorBoundary>
         )}

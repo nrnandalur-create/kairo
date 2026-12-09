@@ -5,11 +5,10 @@ const DATE = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', month: 'short',
 const TIMING = { bmo: 'Before open', amc: 'After close', dmh: 'During market hours' }
 const MAX_ROWS = 3
 
-function Summary({ title, tone, children }) {
+function Summary({ title, children }) {
   return (
-    <section className="min-w-0 rounded-xl border border-[var(--c-border)] bg-[var(--c-input-bg)] p-3">
-      <h3 className="mb-2 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.14em] text-[var(--c-text-faint)]">
-        <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: tone }} />
+    <section className="k-research-brief-group">
+      <h3 className="k-research-brief-label">
         {title}
       </h3>
       {children}
@@ -51,26 +50,51 @@ export default function WatchlistBriefing({ rows, watchlistLoading, watchlistErr
   const staleCalendar = calendar.status === 'error' && calendar.data != null
 
   return (
-    <section aria-labelledby="watchlist-briefing-title" className="glass-card k-briefing relative w-full overflow-hidden rounded-xl p-4 sm:p-6">
-      <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-[#22B585]/60 via-[#22B585]/15 to-transparent" />
-      <header className="mb-3 flex flex-wrap items-start justify-between gap-2">
+    <section aria-labelledby="watchlist-briefing-title" className="k-research-surface k-research-briefing">
+      <header>
         <div>
-          <p className="mb-1 text-[9px] font-bold uppercase tracking-[0.19em] text-[var(--k-up)]">Your market briefing</p>
-          <h2 id="watchlist-briefing-title" className="text-xl font-semibold tracking-tight text-[var(--c-text-strong)] sm:text-2xl">Watchlist briefing</h2>
+          <h2 id="watchlist-briefing-title">Watchlist briefing</h2>
+          <p>Price moves, upcoming earnings, and alerts.</p>
         </div>
-        {!watchlistLoading && !watchlistError && rows.length > 0 && (
-          <span className="rounded-full border border-[var(--c-border)] px-2 py-1 text-[10px] text-[var(--c-text-faint)]">
-            {rows.length} saved {rows.length === 1 ? 'ticker' : 'tickers'}
-          </span>
-        )}
       </header>
       {watchlistLoading ? <p role="status"><span className="text-xs text-[var(--c-text-faint)]">Loading your watchlist…</span></p>
         : watchlistError ? <Note>Your saved watchlist couldn’t load. Refresh to try again.</Note>
         : !rows.length ? <Note>Search for a ticker and bookmark it to see its alerts, earnings dates, and price moves here.</Note>
         : (
           <>
-            <div className="grid grid-cols-1 gap-2.5 md:grid-cols-3">
-              <Summary title="Triggered price alerts" tone="#e3a234">
+            <div className="k-research-brief-stack">
+              <Summary title="Biggest price moves">
+                {movers.length ? (
+                  <SummaryList items={movers} onSelect={onSelect} renderDetails={quote => (
+                    <span className="flex flex-wrap items-baseline justify-end gap-x-2 gap-y-0.5 tabular-nums">
+                      <span className="text-[11px] text-[var(--c-text-faint)]">{MONEY.format(quote.price)}</span>
+                      <span className={`text-xs font-bold ${quote.changePct > 0 ? 'text-[var(--k-up)]' : quote.changePct < 0 ? 'text-[var(--k-down)]' : 'text-[var(--c-text)]'}`}>
+                        {quote.changePct > 0 ? '+' : ''}{quote.changePct.toFixed(2)}%
+                      </span>
+                    </span>
+                  )} />
+                ) : <Note>{quotes.status === 'loading' ? 'Loading prices…' : 'Watchlist price moves are unavailable.'}</Note>}
+                {movers.length > 0 && (staleQuotes || movers.length < rows.length) && (
+                  <Note>{staleQuotes ? 'Showing the last available quotes.' : `Quotes available for ${movers.length} of ${rows.length} tickers.`}</Note>
+                )}
+              </Summary>
+              <Summary title="Upcoming earnings">
+                {earnings.length ? (
+                  <SummaryList items={earnings} onSelect={onSelect} renderDetails={event => (
+                    <span className="text-right">
+                      <time dateTime={event.date} className="block text-[11px] font-semibold tabular-nums text-[var(--c-text)]">{DATE.format(new Date(event.date))}</time>
+                      {TIMING[event.hour] && <span className="block text-[10px] text-[var(--c-text-faint)]">{TIMING[event.hour]}</span>}
+                    </span>
+                  )} />
+                ) : <Note>{
+                  calendar.status === 'loading' ? 'Loading earnings dates…'
+                  : calendar.status === 'error' ? 'Earnings calendar is temporarily unavailable.'
+                  : `No dates listed in the next ${EARNINGS_WINDOW_DAYS} days.`
+                }</Note>}
+                {staleCalendar && earnings.length > 0 && <Note>Showing the last available calendar.</Note>}
+              </Summary>
+
+              <Summary title="Triggered price alerts">
                 {alerts.length ? (
                   <SummaryList items={alerts} onSelect={onSelect} renderDetails={alert => (
                     <span className="text-right">
@@ -91,37 +115,6 @@ export default function WatchlistBriefing({ rows, watchlistLoading, watchlistErr
                 {alerts.length > 0 && unavailableAlertCount > 0 && <Note>Some alert quotes are unavailable.</Note>}
               </Summary>
 
-              <Summary title="Upcoming earnings" tone="#22B585">
-                {earnings.length ? (
-                  <SummaryList items={earnings} onSelect={onSelect} renderDetails={event => (
-                    <span className="text-right">
-                      <time dateTime={event.date} className="block text-[11px] font-semibold tabular-nums text-[var(--c-text)]">{DATE.format(new Date(event.date))}</time>
-                      {TIMING[event.hour] && <span className="block text-[10px] text-[var(--c-text-faint)]">{TIMING[event.hour]}</span>}
-                    </span>
-                  )} />
-                ) : <Note>{
-                  calendar.status === 'loading' ? 'Loading earnings dates…'
-                  : calendar.status === 'error' ? 'Earnings calendar is temporarily unavailable.'
-                  : `No dates listed in the next ${EARNINGS_WINDOW_DAYS} days.`
-                }</Note>}
-                {staleCalendar && earnings.length > 0 && <Note>Showing the last available calendar.</Note>}
-              </Summary>
-
-              <Summary title="Biggest price moves" tone="#22B585">
-                {movers.length ? (
-                  <SummaryList items={movers} onSelect={onSelect} renderDetails={quote => (
-                    <span className="flex flex-wrap items-baseline justify-end gap-x-2 gap-y-0.5 tabular-nums">
-                      <span className="text-[11px] text-[var(--c-text-faint)]">{MONEY.format(quote.price)}</span>
-                      <span className={`text-xs font-bold ${quote.changePct > 0 ? 'text-[var(--k-up)]' : quote.changePct < 0 ? 'text-[var(--k-down)]' : 'text-[var(--c-text)]'}`}>
-                        {quote.changePct > 0 ? '+' : ''}{quote.changePct.toFixed(2)}%
-                      </span>
-                    </span>
-                  )} />
-                ) : <Note>{quotes.status === 'loading' ? 'Loading prices…' : 'Watchlist price moves are unavailable.'}</Note>}
-                {movers.length > 0 && (staleQuotes || movers.length < rows.length) && (
-                  <Note>{staleQuotes ? 'Showing the last available quotes.' : `Quotes available for ${movers.length} of ${rows.length} tickers.`}</Note>
-                )}
-              </Summary>
             </div>
             <p className="mt-2 text-[10px] leading-relaxed text-[var(--c-text-faint)]">
               Prices and earnings from Finnhub. Moves are versus the prior close; earnings dates can change.

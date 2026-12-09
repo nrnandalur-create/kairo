@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef } from 'react'
 import { downloadCsv } from '../utils/csv'
 
+const quoteTime = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York', timeZoneName: 'short' })
+
 function fmtPrice(n) {
   if (n == null || isNaN(n)) return '—'
   return Number(n).toFixed(2)
@@ -44,12 +46,15 @@ function AlertPopover({ symbol, alertPrice, alertDirection, emailAlerts, price, 
   const [email,    setEmail]   = useState(!!emailAlerts)
   const ref = useRef(null)
 
-  // Sync fields when Supabase data updates
-  useEffect(() => {
-    setInputVal(alertPrice != null ? String(alertPrice) : '')
-    setDir(alertDirection ?? 'above')
-    setEmail(!!emailAlerts)
-  }, [alertPrice, alertDirection, emailAlerts])
+  const toggle = event => {
+    event.stopPropagation()
+    if (!open) {
+      setInputVal(alertPrice == null ? '' : String(alertPrice))
+      setDir(alertDirection ?? 'above')
+      setEmail(!!emailAlerts)
+    }
+    setOpen(!open)
+  }
 
   // Close on outside click
   useEffect(() => {
@@ -65,7 +70,7 @@ function AlertPopover({ symbol, alertPrice, alertDirection, emailAlerts, price, 
     (alertDirection === 'below' && price <= alertPrice)
   )
 
-  const bellColor = isTriggered ? (alertDirection === 'above' ? '#22B585' : '#ef5454')
+  const bellColor = isTriggered ? (alertDirection === 'above' ? 'var(--k-up)' : 'var(--k-down)')
                   : hasAlert    ? '#e3a234'
                   : undefined
 
@@ -88,10 +93,11 @@ function AlertPopover({ symbol, alertPrice, alertDirection, emailAlerts, price, 
   return (
     <div ref={ref} className="relative shrink-0" onClick={e => e.stopPropagation()}>
       <button
-        onClick={e => { e.stopPropagation(); setOpen(v => !v) }}
+        onClick={toggle}
         aria-label={hasAlert ? 'Edit price alert' : 'Set price alert'}
-        className={`transition-colors duration-150 ${hasAlert ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}
-        style={{ color: bellColor ?? '#263d2c' }}
+        type="button"
+        aria-expanded={open}
+        style={{ color: bellColor ?? 'var(--c-text-muted)' }}
       >
         <BellIcon filled={hasAlert} />
       </button>
@@ -180,7 +186,6 @@ function NoteInline({ symbol, note, onSave }) {
   const [draft,   setDraft]   = useState(note ?? '')
   const inputRef              = useRef(null)
 
-  useEffect(() => { setDraft(note ?? '') }, [note])
   useEffect(() => { if (editing) inputRef.current?.focus() }, [editing])
 
   function commit() {
@@ -213,7 +218,7 @@ function NoteInline({ symbol, note, onSave }) {
   if (note) {
     return (
       <button
-        onClick={e => { e.stopPropagation(); setEditing(true) }}
+        onClick={e => { e.stopPropagation(); setDraft(note ?? ''); setEditing(true) }}
         className="flex items-center gap-1 text-left group/note"
         title="Edit note"
       >
@@ -227,8 +232,8 @@ function NoteInline({ symbol, note, onSave }) {
 
   return (
     <button
-      onClick={e => { e.stopPropagation(); setEditing(true) }}
-      className="text-[10px] text-[var(--c-text-fainter)] hover:text-[var(--c-text-faint)] leading-tight opacity-0 group-hover:opacity-100 transition-opacity"
+      onClick={e => { e.stopPropagation(); setDraft(note ?? ''); setEditing(true) }}
+      className="text-[10px] text-[var(--c-text-fainter)] hover:text-[var(--c-text-faint)] leading-tight transition-colors"
     >
       + note
     </button>
@@ -236,79 +241,36 @@ function NoteInline({ symbol, note, onSave }) {
 }
 
 // ── Tile ───────────────────────────────────────────────────────────────────────
-function WatchlistTile({
-  symbol, note, price, changePct, loading,
+function WatchlistRow({
+  symbol, note, price, changePct, loading, quotedAt,
   alertPrice, alertDirection, emailAlerts,
   onSelect, onRemove, onNoteUpdate, onAlertUpdate,
 }) {
-  const up       = changePct != null && !isNaN(changePct) && changePct >= 0
-  const valid    = changePct != null && !isNaN(changePct)
-  const pctColor = valid ? (up ? '#22B585' : '#ef5454') : '#4b6358'
-
+  const stamp = Number.isFinite(quotedAt) && quotedAt > 0 && quotedAt < 8.64e15 ? new Date(quotedAt) : null
   return (
-    <div
-      className="group relative flex items-center gap-2 glass-card rounded-xl px-4 py-3 hover:border-[var(--c-border-strong)] hover:bg-[var(--c-hover-bg)] transition-all duration-150 cursor-pointer"
-      onClick={() => onSelect(symbol)}
-    >
-      <div className="flex flex-col gap-1 min-w-0 flex-1">
-        <div className="flex items-center gap-1.5">
-          <span className="text-xs font-bold text-[var(--c-text)] leading-none">{symbol}</span>
-          <AlertBadge price={price} alertPrice={alertPrice} alertDirection={alertDirection} />
-        </div>
-        {loading && price == null ? (
-          <div className="h-3 w-16 rounded-full shimmer mt-0.5" />
-        ) : (
-          <div className="flex items-baseline gap-1.5 flex-wrap">
-            <span className="text-xs tabular-nums text-[var(--c-text-faint)] leading-none">${fmtPrice(price)}</span>
-            <span className="text-[10px] font-bold tabular-nums leading-none" style={{ color: pctColor }}>
-              {fmtPct(changePct)}
-            </span>
-          </div>
-        )}
+    <li className="k-watchlist-row">
+      <div className="k-watchlist-symbol">
+        <button type="button" className="k-watchlist-select" onClick={() => onSelect(symbol)}>{symbol} <span aria-hidden="true">›</span></button>
+        <AlertBadge price={price} alertPrice={alertPrice} alertDirection={alertDirection} />
         <NoteInline symbol={symbol} note={note} onSave={onNoteUpdate} />
       </div>
-
-      {/* Bell alert button — only when user can save to Supabase */}
-      {onAlertUpdate && (
-        <AlertPopover
-          symbol={symbol}
-          alertPrice={alertPrice}
-          alertDirection={alertDirection}
-          emailAlerts={emailAlerts}
-          price={price}
-          onAlertUpdate={onAlertUpdate}
-        />
-      )}
-
-      {/* Remove button */}
-      <button
-        onClick={e => { e.stopPropagation(); onRemove(symbol) }}
-        aria-label={`Remove ${symbol} from watchlist`}
-        className="shrink-0 text-[var(--c-text-fainter)] hover:text-[#ef5454] transition-colors duration-150 opacity-0 group-hover:opacity-100"
-      >
-        <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
-          <path d="M9 3L3 9M3 3l6 6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-        </svg>
-      </button>
-    </div>
+      <div className="k-watchlist-quote">
+        <strong>{price == null ? (loading ? 'Loading…' : '—') : `$${fmtPrice(price)}`}</strong>
+        <span data-tone={changePct > 0 ? 'up' : changePct < 0 ? 'down' : undefined}>{fmtPct(changePct)}</span>
+        {stamp && <time dateTime={stamp.toISOString()}>{quoteTime.format(stamp)}</time>}
+      </div>
+      <div className="k-watchlist-actions">
+        {onAlertUpdate && <AlertPopover symbol={symbol} alertPrice={alertPrice} alertDirection={alertDirection}
+          emailAlerts={emailAlerts} price={price} onAlertUpdate={onAlertUpdate} />}
+        <button type="button" onClick={() => onRemove(symbol)} aria-label={`Remove ${symbol} from watchlist`} title={`Remove ${symbol}`}>×</button>
+      </div>
+    </li>
   )
 }
 
 // ── Watchlist ──────────────────────────────────────────────────────────────────
-export default function Watchlist({ rows = [], quotes = [], loading = false, onSelect, onRemove, onNoteUpdate, onAlertUpdate }) {
-  if (!rows.length) return (
-    <div className="w-full flex flex-col gap-3 animate-enter">
-      <span className="text-[11px] font-semibold text-[var(--c-text-faint)] uppercase tracking-[0.12em]">My Watchlist</span>
-      <div className="glass-card rounded-xl p-6 flex flex-col items-center gap-2 text-center">
-        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" className="text-[var(--c-text-fainter)] mb-1">
-          <path d="M4 2.5h12a.5.5 0 01.5.5v15l-6.5-4-6.5 4V3a.5.5 0 01.5-.5z" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round"/>
-        </svg>
-        <p className="text-xs font-semibold text-[var(--c-text-faint)]">Your watchlist is empty</p>
-        <p className="text-[11px] text-[var(--c-text-fainter)] max-w-[220px] leading-relaxed">Search for a ticker above, then click the bookmark icon to track it here.</p>
-      </div>
-    </div>
-  )
-
+export default function Watchlist({ rows = [], quotes = [], loading = false, error, quoteError, onSelect, onRemove, onNoteUpdate, onAlertUpdate }) {
+  const [expanded, setExpanded] = useState(false)
   const items = rows.map(row => {
     const q = quotes.find(x => x.symbol === row.ticker)
     return {
@@ -319,6 +281,7 @@ export default function Watchlist({ rows = [], quotes = [], loading = false, onS
       emailAlerts:    row.email_alerts    ?? false,
       price:          q?.price           ?? null,
       changePct:      q?.changePct       ?? null,
+      quotedAt:       q?.quotedAt        ?? null,
     }
   })
 
@@ -336,35 +299,21 @@ export default function Watchlist({ rows = [], quotes = [], loading = false, onS
   }
 
   return (
-    <div className="w-full flex flex-col gap-3 animate-enter">
-      <div className="flex items-center justify-between gap-3">
-        <span className="text-[11px] font-semibold text-[var(--c-text-faint)] uppercase tracking-[0.12em]">My Watchlist</span>
-        <button
-          type="button"
-          onClick={exportCsv}
-          title="Export watchlist as CSV"
-          aria-label="Export watchlist as CSV"
-          className="inline-flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-[0.12em] text-[var(--c-text-faint)] hover:text-[#22B585] transition-colors cursor-pointer"
-        >
-          <svg width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true">
-            <path d="M6 1.5v7M6 8.5l-2.5-2.5M6 8.5L8.5 6M2 10h8" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round"/>
-          </svg>
-          CSV
-        </button>
-      </div>
-      <div className="flex flex-wrap gap-2">
-        {items.map(item => (
-          <WatchlistTile
-            key={item.symbol}
-            {...item}
-            loading={loading}
-            onSelect={onSelect}
-            onRemove={onRemove}
-            onNoteUpdate={onNoteUpdate}
-            onAlertUpdate={onAlertUpdate}
-          />
-        ))}
-      </div>
-    </div>
+    <section className="k-research-surface k-research-watchlist" aria-labelledby="watchlist-heading">
+      <header>
+        <div>
+          <h2 id="watchlist-heading">Your watchlist</h2>
+          <p>{items.length ? `${items.length} saved ${items.length === 1 ? 'ticker' : 'tickers'} · Change vs. prior close` : 'Keep the stocks you follow in one place.'}</p>
+        </div>
+        {items.length > 0 && <button type="button" onClick={exportCsv} className="k-research-button" aria-label="Export watchlist as CSV">CSV</button>}
+      </header>
+      {error && <p className="k-research-note" role="status">Your saved watchlist couldn’t load.</p>}
+      {quoteError && items.length > 0 && <p className="k-research-note" role="status">Quotes couldn’t refresh. Prices may be unavailable or from an earlier update.</p>}
+      {!items.length && !error && <p className="k-research-note" role="status">{loading ? 'Loading your watchlist…' : 'Look up a stock and use the bookmark beside its name to add it here.'}</p>}
+      <ul id="watchlist-rows">{(expanded ? items : items.slice(0, 5)).map(item => <WatchlistRow key={item.symbol} {...item} loading={loading}
+        onSelect={onSelect} onRemove={onRemove} onNoteUpdate={onNoteUpdate} onAlertUpdate={onAlertUpdate} />)}</ul>
+      {items.length > 5 && <button type="button" className="k-research-text-action" aria-expanded={expanded} aria-controls="watchlist-rows"
+        onClick={() => setExpanded(value => !value)}>{expanded ? 'Show fewer tickers' : `Show all ${items.length} tickers`}</button>}
+    </section>
   )
 }

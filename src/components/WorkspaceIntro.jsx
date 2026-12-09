@@ -1,42 +1,36 @@
 import TickerSearch from './TickerSearch'
 
-function ToolLink({ number, title, detail, onClick }) {
-  return (
-    <button type="button" className="k-tool-link" onClick={onClick}>
-      <span aria-hidden="true" className="k-tool-number">{number}</span>
-      <span><strong>{title}</strong><small>{detail}</small></span>
-      <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-        <path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
-    </button>
-  )
-}
-
 export default function WorkspaceIntro({ guest, recentTickers, onSearch, onScan, onTrack, onTour, onShowBrief }) {
   const recent = recentTickers.slice(0, 4)
   return (
-    <section className="k-intro" aria-labelledby="workspace-heading">
-      <div className="k-intro-main">
-        <p className="k-eyebrow"><span aria-hidden="true" /> Equity research</p>
-        <h1 id="workspace-heading">{guest ? 'See what moves the market.' : 'Market overview'}</h1>
-        <p className="k-intro-description">
-          {guest ? 'Research any ticker with price charts, technical signals, and AI analysis.' : 'Search a ticker or catch up on the stocks you follow.'}
-        </p>
+    <section className={`k-research-intro ${guest ? 'k-research-intro-guest' : ''}`} aria-labelledby="workspace-heading">
+      <div className="k-research-lead">
+        {guest && <p className="k-research-kicker">Market research</p>}
+        <h1 id="workspace-heading">{guest ? 'From market moves to what matters.' : 'Market overview'}</h1>
+        {guest && <p className="k-research-subhead">Scan for setups, then check the chart and the company behind the ticker.</p>}
         <TickerSearch onSearch={onSearch} />
-        <div className="k-quick-tickers">
+        <div className="k-research-shortcuts" aria-label="Ticker shortcuts">
           <span>{recent.length ? 'Recent' : 'Explore'}</span>
-          {(recent.length ? recent : ['AAPL', 'NVDA', 'SPY']).map(symbol => (
+          {(recent.length ? recent : ['AAPL', 'MSFT', 'SPY']).map(symbol => (
             <button type="button" key={symbol} onClick={() => onSearch(symbol)}>{symbol}</button>
           ))}
         </div>
-        {guest && <button type="button" className="k-reopen-brief" onClick={onTour}>Take a quick tour</button>}
-        {onShowBrief && <button type="button" className="k-reopen-brief" onClick={onShowBrief}>Show morning brief</button>}
+        {guest && <button type="button" className="k-research-text-action" onClick={onTour}>Take a quick tour</button>}
       </div>
-      <aside className="k-intro-tools" aria-label="Research shortcuts">
-        <p>Research tools</p>
-        <ToolLink number="01" title="Stock Scanner" detail="Build and save S&P 500 scans" onClick={onScan} />
-        <ToolLink number="02" title="Track Record" detail="Compare logged verdicts with SPY" onClick={onTrack} />
-      </aside>
+      {guest ? <aside className="k-research-example" aria-label="Research example">
+        <p className="k-research-kicker">Try a real company</p>
+        <div className="k-research-example-title"><strong>NVDA</strong><span>NVIDIA</span></div>
+        <p>See how the chipmaker makes money, how the stock has moved, and what its technical signals mean.</p>
+        <button type="button" className="k-research-button k-research-primary" onClick={() => onSearch('NVDA')}>Explore NVDA <span aria-hidden="true">›</span></button>
+      </aside> : <div className="k-research-home-actions">
+        {onShowBrief && <button type="button" className="k-research-button" onClick={onShowBrief}>Show morning brief</button>}
+        <button type="button" className="k-research-button" onClick={onTrack}>Track Record</button>
+        <button type="button" className="k-research-button k-research-primary" onClick={onScan}>Open Scanner</button>
+      </div>}
+      {guest && <div className="k-research-tool-line">
+        <button type="button" className="k-research-text-action" onClick={onScan}>Open Stock Scanner <span aria-hidden="true">›</span></button>
+        <button type="button" className="k-research-text-action" onClick={onTrack}>View Track Record <span aria-hidden="true">›</span></button>
+      </div>}
     </section>
   )
 }

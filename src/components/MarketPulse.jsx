@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { fetchMarketPulse } from '../services/marketPulse'
 import DataTimestamp from './DataTimestamp'
 import InfoTooltip from './InfoTooltip'
@@ -20,10 +20,9 @@ function IndexTile({ symbol, price, changePct }) {
   const valid = changePct != null && !isNaN(changePct)
   const up    = valid && changePct >= 0
   const color = !valid ? 'var(--c-text-faint)' : up ? 'var(--k-up)' : 'var(--k-down)'
-  const bgBar = !valid ? 'var(--c-chip-bg)' : up ? 'rgba(34,181,133,0.10)' : 'rgba(239,84,84,0.10)'
 
   return (
-    <div className="k-index-tile flex flex-col gap-1.5 transition-colors duration-150 hover:bg-[var(--c-hover-bg)]" style={{ background: bgBar }}>
+    <div className="k-index-tile flex flex-col gap-1.5 transition-colors duration-150 hover:bg-[var(--c-hover-bg)]">
       <div className="flex items-center gap-1.5">
         <span className="text-[10px] font-bold text-[var(--c-text)] uppercase tracking-[0.1em]">{symbol}</span>
         <span className="text-[9px] text-[var(--c-text-faint)] hidden sm:inline">{INDEX_NAMES[symbol]}</span>
@@ -103,40 +102,35 @@ export default function MarketPulse() {
   const [fetchedAt, setFetched] = useState(null)
   const [error, setError]       = useState(null)
 
-  const load = () => {
-    setError(null)
-    return fetchMarketPulse()
-      .then(d => { setData(d); setFetched(Date.now()) })
+  const load = useCallback(() =>
+    fetchMarketPulse()
+      .then(d => { setData(d); setFetched(Date.now()); setError(null) })
       .catch(() => setError('Unable to reach Finnhub. Market data may be unavailable.'))
-  }
+      .finally(() => setLoading(false)), [])
 
   useEffect(() => {
-    load().finally(() => setLoading(false))
+    void load()
     const id = setInterval(load, 60_000)
     return () => clearInterval(id)
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [load])
 
   if (loading) return <Skeleton />
   if (error && !data) return <ErrorCard message={error} onRetry={load} />
   if (!data) return null
 
-  const movers  = (data.movers ?? []).filter(m => m.price != null)
-  const gainers = [...movers].sort((a, b) => b.changePct - a.changePct).slice(0, 3)
-  const losers  = [...movers].sort((a, b) => a.changePct - b.changePct).slice(0, 3)
+  const movers  = (data.movers ?? []).filter(m => Number.isFinite(m.price) && Number.isFinite(m.changePct))
+  const gainers = movers.filter(m => m.changePct > 0).sort((a, b) => b.changePct - a.changePct).slice(0, 3)
+  const losers  = movers.filter(m => m.changePct < 0).sort((a, b) => a.changePct - b.changePct).slice(0, 3)
 
-  const upCount   = movers.filter(m => (m.changePct ?? 0) >= 0).length
-  const total     = movers.length || 1
+  const upCount   = movers.filter(m => m.changePct > 0).length
+  const downCount = movers.filter(m => m.changePct < 0).length
+  const total     = movers.length
   const bullRatio = upCount / total
-  const mood      = bullRatio >= 0.6 ? 'Bullish' : bullRatio <= 0.4 ? 'Bearish' : 'Neutral'
+  const mood      = !total ? 'Unavailable' : bullRatio >= 0.6 ? 'Bullish' : downCount / total >= 0.6 ? 'Bearish' : 'Neutral'
   const moodColor = mood === 'Bullish' ? 'var(--k-up)' : mood === 'Bearish' ? 'var(--k-down)' : 'var(--c-text-muted)'
-  const moodBorder = mood === 'Bullish'
-    ? 'border-[#22B585]/20'
-    : mood === 'Bearish'
-    ? 'border-[#ef5454]/20'
-    : 'border-[#e3a234]/20'
   const upPct   = Math.round(bullRatio * 100)
-  const downPct = 100 - upPct
+  const downPct = Math.round(downCount / total * 100)
+  const flatPct = Math.max(0, 100 - upPct - downPct)
 
   return (
     <div className="w-full flex flex-col gap-4 animate-enter">
@@ -159,30 +153,35 @@ export default function MarketPulse() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-0">
             <div>
               <p className="text-[9px] font-bold text-[var(--k-up)] uppercase tracking-widest mb-2">Gainers</p>
+              {gainers.length === 0 && <p className="text-xs text-[var(--c-text-muted)]">No gains in the available quotes.</p>}
               {gainers.map((m, i) => <MoverRow key={m.symbol} {...m} rank={i + 1} />)}
             </div>
             <div className="mt-4 sm:mt-0">
               <p className="text-[9px] font-bold text-[var(--k-down)] uppercase tracking-widest mb-2">Losers</p>
+              {losers.length === 0 && <p className="text-xs text-[var(--c-text-muted)]">No losses in the available quotes.</p>}
               {losers.map((m, i) => <MoverRow key={m.symbol} {...m} rank={i + 1} />)}
             </div>
           </div>
         </div>
 
         {/* Market Sentiment */}
-        <div className={`bg-[var(--c-card)] border ${moodBorder} rounded-2xl p-5 flex flex-col gap-4`}>
+        <div className="k-research-surface flex flex-col gap-4">
           <span className="text-[11px] font-semibold text-[var(--c-text-faint)] uppercase tracking-[0.12em]">Market Sentiment</span>
-          <span className="text-5xl font-black leading-none" style={{ color: moodColor }}>{mood}</span>
+          <span className="text-2xl font-semibold leading-none" style={{ color: moodColor }}>{mood}</span>
+          {total ? <>
           <p className="text-xs text-[var(--c-text-faint)] leading-relaxed">
             {upCount} of {total} tracked stocks are up today
           </p>
           <div className="flex h-1.5 rounded-full overflow-hidden">
             <div className="bg-[#22B585] transition-all duration-700" style={{ width: `${upPct}%` }} />
             <div className="bg-[#ef5454] transition-all duration-700" style={{ width: `${downPct}%` }} />
+            <div className="bg-[var(--c-text-faint)]" style={{ width: `${flatPct}%` }} />
           </div>
           <div className="flex justify-between text-[10px] text-[var(--c-text-faint)]">
             <span className="text-[var(--k-up)]">{upPct}% up</span>
             <span className="text-[var(--k-down)]">{downPct}% down</span>
           </div>
+          </> : <p className="text-xs text-[var(--c-text-muted)]">No usable price changes for the tracked stocks.</p>}
         </div>
 
       </div>
