@@ -52,7 +52,7 @@ export async function runScanner(signal, onProgress) {
   // Keep only one older snapshot. No baseline on the first run. Comparing
   // the same date can never turn a result into a new match.
   const previous = last?.session < meta.session ? { session: last.session, rows: last.rows } : last?.previous
-  const snapshot = { session: meta.session, total: meta.total, rows: [...rows.values()], earnings: meta.earnings ?? null, failed,
+  const snapshot = { session: meta.session, total: meta.total, rows: [...rows.values()], earnings: meta.earnings ?? null, benchmark: meta.benchmark ?? null, failed,
     previous: previous?.session < meta.session && Array.isArray(previous.rows) ? previous : null }
   try { localStorage.setItem(SNAPSHOT_KEY, JSON.stringify(snapshot)) } catch { /* still usable for this visit */ }
   return snapshot

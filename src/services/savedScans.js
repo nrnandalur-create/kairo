@@ -1,8 +1,10 @@
 import { supabase } from '../lib/supabase'
 
-export async function requestSavedScans(method = 'GET', body, signal) {
+export async function requestSavedScans(method = 'GET', body, signal, archive) {
+  const query = new URLSearchParams({ type: 'saved-scans' })
+  if (archive) { query.set('scanId', archive.scanId); query.set('session', archive.session) }
   const { data: { session } } = await supabase.auth.getSession()
-  const response = await fetch('/api/screener?type=saved-scans', {
+  const response = await fetch('/api/screener?' + query, {
     method, signal, cache: 'no-store',
     headers: {
       'Content-Type': 'application/json',

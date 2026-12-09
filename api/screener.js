@@ -256,12 +256,13 @@ async function handleScanTick(req, res, supabase) {
 
 // Internal only: produces the same indicators as the interactive scan without
 // changing its job rows or replacing manual results. One bounded pass per night.
-export async function collectScheduledScan(asOf, signal) {
-  const fetched = await fetchClosesBatch(sp500.map(stock => stock.ticker), asOf, 12, true, signal)
+export async function collectScheduledScan(asOf, signal, { includeRules = false, session } = {}) {
+  const fetched = await fetchClosesBatch(sp500.map(stock => stock.ticker), asOf, 12, true, signal, includeRules)
   if (signal.aborted) return null
   const byTicker = new Map(fetched.map(item => [item.ticker, item.closes]))
   return sp500.flatMap(stock => {
-    const metrics = scanMetrics(byTicker.get(stock.ticker) ?? [], calcRSI)
+    const bars = byTicker.get(stock.ticker) ?? []
+    const metrics = includeRules && session ? scannerRow(bars, stock, calcRSI, session) : scanMetrics(bars, calcRSI)
     return metrics ? [{ ticker: stock.ticker, sector: stock.sector, ...metrics }] : []
   })
 }
@@ -280,9 +281,15 @@ async function scannerEarnings(now) {
     const data = await r.json()
     if (!Array.isArray(data?.earningsCalendar)) return null
     const tickers = new Set(sp500.map(x => x.ticker.replace('-', '.')))
-    return { from, to, symbols: [...new Set(data.earningsCalendar
-      .filter(x => typeof x?.symbol === 'string' && x.date >= from && x.date <= to)
-      .map(x => x.symbol.toUpperCase().replace('-', '.')).filter(x => tickers.has(x)))] }
+    const events = data.earningsCalendar.flatMap(x => {
+      if (typeof x?.symbol !== 'string' || typeof x.date !== 'string' ||
+          !/^\d{4}-\d{2}-\d{2}$/.test(x.date) || x.date < from || x.date > to) return []
+      const symbol = x.symbol.toUpperCase().replace('-', '.')
+      if (!tickers.has(symbol)) return []
+      const hour = ['amc', 'bmo', 'dmh'].includes(x.hour) ? x.hour : null
+      return [{ symbol, date: x.date, hour }]
+    })
+    return { from, to, symbols: [...new Set(events.map(x => x.symbol))], events }
   } catch { return null }
 }
 
@@ -297,7 +304,11 @@ async function handleWorkbench(req, res) {
     const session = bars?.at(-1)?.date
     if (!session) return res.status(503).json({ error: 'Could not confirm the latest completed market session. Try again shortly.' })
     res.setHeader('Cache-Control', 's-maxage=60')
-    return res.json({ session, earnings, total: sp500.length, batches: Math.ceil(sp500.length / SCANNER_BATCH_SIZE) })
+    const last = bars.at(-1)
+    const previous = bars.at(-2)
+    const benchmark = previous && previous.date < session
+      ? { session, previousSession: previous.date, close: last.close, previousClose: previous.close } : null
+    return res.json({ session, earnings, benchmark, total: sp500.length, batches: Math.ceil(sp500.length / SCANNER_BATCH_SIZE) })
   }
 
   const { session, chunk } = req.query

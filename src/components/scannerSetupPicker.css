@@ -1,0 +1,71 @@
+.k-setup-picker {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+
+.k-setup-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.k-setup-choices > button {
+  min-height: 36px;
+  border: 1px solid var(--scan-line);
+  border-radius: 6px;
+  padding: 4px 10px;
+  color: var(--c-text-muted);
+  font-size: 12px;
+  font-weight: 620;
+  line-height: 1.15;
+  cursor: pointer;
+}
+
+.k-setup-choices > button:hover:not([aria-pressed="true"]) {
+  background: var(--scan-raised);
+  color: var(--c-text-strong);
+}
+
+.k-setup-choices > button[aria-pressed="true"] {
+  border-color: var(--k-accent);
+  background: var(--k-wash);
+  color: var(--k-accent);
+}
+
+.k-setup-explanation {
+  display: flex;
+  gap: 5px 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.k-setup-explanation > p {
+  margin: 0;
+  color: var(--c-text-muted);
+  font-size: 11px;
+  line-height: 1.42;
+}
+
+.k-setup-explanation > p > strong {
+  color: var(--c-text);
+  font-weight: 620;
+}
+
+.k-setup-customize {
+  flex-shrink: 0;
+  min-height: 36px;
+  white-space: nowrap;
+}
+
+@media (max-width: 480px) {
+  .k-setup-choices {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .k-setup-choices > button {
+    min-height: 44px;
+    padding-inline: 4px;
+  }
+}

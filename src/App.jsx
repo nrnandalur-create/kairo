@@ -174,6 +174,7 @@ export default function App() {
   const [onboarded, setOnboarded] = useState(() => !!localStorage.getItem('kairo_onboarded'))
   const [tourOpen, setTourOpen] = useState(false)
   const [scanOpen,      setScanOpen]      = useState(false)
+  const [scanLaunch, setScanLaunch] = useState(null)
   const [returnToScan, setReturnToScan] = useState(false)
   const [portfolioOpen, setPortfolioOpen] = useState(false)
   const [sectorsOpen,   setSectorsOpen]   = useState(false)
@@ -190,7 +191,13 @@ export default function App() {
 
   const closeScanner = () => {
     setScanOpen(false)
+    setScanLaunch(null)
     setReturnToScan(false)
+  }
+  const openSavedScan = (launch) => {
+    setScanLaunch(launch)
+    setReturnToScan(false)
+    setScanOpen(true)
   }
   const openAnalysisFromScan = (symbol) => {
     setReturnToScan(true)
@@ -705,6 +712,8 @@ export default function App() {
                 quotes={watchlistQuotes} calendar={watchlistEarnings} onSelect={handleSearch} />}
             </div>}
 
+            {user && <SavedScanDigest userId={user.id} onOpenScan={openSavedScan} />}
+
             <section aria-labelledby="market-pulse-heading" className="k-market-section">
               <div className="k-section-heading">
                 <h2 id="market-pulse-heading">Market pulse</h2>
@@ -714,7 +723,6 @@ export default function App() {
             </section>
 
             {user && <>
-              <SavedScanDigest userId={user.id} onOpenScan={() => setScanOpen(true)} onAnalyze={handleSearch} />
               <EarningsReactions tickers={watchlistRows.map(row => row.ticker)} onSelect={handleSearch} />
               {!userPrefs.briefClosed && <MorningBrief />}
               <DailyBriefCard userId={user.id} kind="close" onJumpToTicker={handleSearch} />
@@ -956,7 +964,8 @@ export default function App() {
       {/* Conditional render so each modal's JS chunk is only fetched on first open. */}
       {(scanOpen || returnToScan) && (
         <Suspense fallback={null}>
-          <Scan open={scanOpen} onClose={closeScanner} onAnalyze={openAnalysisFromScan} userId={user?.id} />
+          <Scan key={scanLaunch?.digest ? `${scanLaunch.digest.scanId}:${scanLaunch.digest.session}` : scanLaunch?.recipe?.id ?? (scanLaunch?.showSaved ? 'saved' : 'default')}
+            launch={scanLaunch} open={scanOpen} onClose={closeScanner} onAnalyze={openAnalysisFromScan} userId={user?.id} />
         </Suspense>
       )}
       {portfolioOpen && (

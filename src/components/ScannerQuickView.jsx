@@ -1,7 +1,9 @@
-import { useId } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
+import { fetchWatchlistEarnings } from '../services/watchlistQuotes'
+import { marketDate } from '../utils/watchlistBriefing'
+import { compareScannerBenchmark, describeScannerEarnings, explainScannerMatch, scannerSessionLabel } from '../utils/scannerQuickContext'
 import { formatMetric } from '../../lib/scannerRules.js'
 
-const dateFormatter = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' })
 const secondary = 'k-scan-button'
 
 function Arrow({ reverse = false }) {
@@ -37,12 +39,78 @@ const metrics = [
   ['dollarVolume', 'Avg. dollar volume (20d)'],
 ]
 
-export default function ScannerQuickView({ stock, session, position, count, onBack, onPrevious, onNext, onAnalyze }) {
+function signedMetric(value, unit) {
+  const displayed = Math.abs(value) < .005 ? 0 : value
+  return `${displayed > 0 ? '+' : ''}${displayed.toFixed(2)}${unit}`
+}
+
+function Benchmark({ comparison }) {
+  return <div className="border-t border-[var(--c-border)] pt-2">
+    <h4 className="text-xs font-bold text-[var(--c-text)]">vs. SPY</h4>
+    {comparison ? (
+      <>
+        <p className="mt-1 text-xs tabular-nums leading-relaxed text-[var(--c-text)]">
+          Stock {signedMetric(comparison.stockMove, '%')} · SPY {signedMetric(comparison.spyMove, '%')} · gap {signedMetric(comparison.relative, ' pp')}
+        </p>
+        <p className="text-[11px] leading-relaxed text-[var(--c-text-muted)]">
+          {scannerSessionLabel(comparison.previousSession, { long: false })} to {scannerSessionLabel(comparison.session, { long: false })} close-to-close · Yahoo Finance
+        </p>
+      </>
+    ) : <p className="mt-1 text-xs leading-relaxed text-[var(--c-text-muted)]">No date-matched SPY return in this snapshot.</p>}
+  </div>
+}
+
+function EarningsContext({ ticker, snapshotCalendar }) {
+  const [calendar, setCalendar] = useState(null)
+  const [phase, setPhase] = useState('idle')
+  const controller = useRef(null)
+  const today = marketDate()
+  const onDemand = calendar?.from === today
+  const context = describeScannerEarnings(ticker, onDemand ? calendar : snapshotCalendar, today)
+  useEffect(() => () => controller.current?.abort(), [])
+
+  async function checkCalendar() {
+    controller.current?.abort()
+    const request = new AbortController()
+    controller.current = request
+    setPhase('loading')
+    try {
+      const result = await fetchWatchlistEarnings({ signal: request.signal })
+      if (request.signal.aborted) return
+      if (result.from !== marketDate()) { setPhase('error'); return }
+      setCalendar(result)
+      setPhase('idle')
+    } catch {
+      if (!request.signal.aborted) setPhase('error')
+    }
+  }
+
+  return <div className="border-t border-[var(--c-border)] pt-2">
+    <h4 className="text-xs font-bold text-[var(--c-text)]">Upcoming earnings</h4>
+    <p aria-live="polite" className="mt-1 text-xs leading-relaxed text-[var(--c-text-muted)]">
+      {context?.status === 'dated' ? <>
+        Listed for <time dateTime={context.date}>{scannerSessionLabel(context.date)}</time>{context.timing ? `, ${context.timing}` : ''}. Date may change.
+      </> : context?.status === 'listed' ? <>
+        Listed by <time dateTime={context.through}>{scannerSessionLabel(context.through)}</time>; exact date unavailable in this snapshot.
+      </> : context?.status === 'none-listed' ? <>
+        None listed through <time dateTime={context.through}>{scannerSessionLabel(context.through)}</time>.
+      </> : 'No current earnings calendar in this snapshot.'}
+      {phase === 'loading' && ' Checking the calendar…'}
+      {phase === 'error' && ' The latest calendar couldn’t be loaded.'}
+    </p>
+    {context && <p className="text-[11px] text-[var(--c-text-muted)]">Finnhub · {onDemand ? '14-day calendar' : 'scan calendar'}</p>}
+    {(!onDemand || phase === 'error') &&
+      <button type="button" disabled={phase === 'loading'} className={secondary + ' mt-1'} onClick={checkCalendar}>
+        {phase === 'loading' ? 'Checking…' : phase === 'error' ? 'Retry 14-day calendar' : 'Check 14-day calendar'}
+      </button>}
+  </div>
+}
+
+export default function ScannerQuickView({ stock, session, setup, benchmark, earnings, position, count, onBack, onPrevious, onNext, onAnalyze }) {
   const headingId = useId()
   if (!stock) return null
   const rawDate = stock.candle_date || session
-  const closeDate = typeof rawDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? new Date(rawDate + 'T12:00:00Z') : null
-  const asOf = closeDate && Number.isFinite(+closeDate) ? dateFormatter.format(closeDate) : null
+  const asOf = scannerSessionLabel(rawDate)
   const hasPosition = Number.isInteger(count) && count > 0 && Number.isInteger(position) && position >= 0 && position < count
   const reasons = Array.isArray(stock.reasons) ? stock.reasons : []
 
@@ -61,6 +129,10 @@ export default function ScannerQuickView({ stock, session, position, count, onBa
         <p className="text-xs text-[var(--c-text-muted)]">{asOf ? <><time dateTime={rawDate}>{asOf}</time> close</> : 'Closing date unavailable'}</p>
       </div>
 
+      <div className="rounded-lg border border-[var(--k-panel-edge)] bg-[var(--c-input-bg)] p-2.5">
+        <h4 className="text-xs font-bold text-[var(--c-text)]">Why this stock, and why now?</h4>
+        <p className="mt-1 text-sm leading-relaxed text-[var(--c-text)]">{explainScannerMatch(stock, setup, reasons)}</p>
+      </div>
       <CloseChart values={stock.spark} />
       <dl className="k-scan-metrics">
         {metrics.map(([field, label]) => (
@@ -80,6 +152,9 @@ export default function ScannerQuickView({ stock, session, position, count, onBa
           </ul>
         ) : <p className="mt-1 text-xs leading-relaxed text-[var(--c-text-muted)]">Included in the selected universe.</p>}
       </div>
+
+      <Benchmark comparison={compareScannerBenchmark(stock, benchmark)} />
+      <EarningsContext ticker={stock.ticker} snapshotCalendar={earnings} />
 
       <div className="flex flex-wrap items-center gap-2 border-t border-[var(--c-border)] pt-2">
         <button type="button" className={secondary} aria-label="Previous match" onClick={onPrevious} disabled={!hasPosition || position === 0}><Arrow reverse />Previous</button>

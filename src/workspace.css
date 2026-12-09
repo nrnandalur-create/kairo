@@ -426,3 +426,25 @@ td.k-scan-number { overflow-wrap: anywhere; white-space: normal; color: var(--c-
 .k-research-search-submit:not(:disabled) { background: var(--k-primary-fill); color: var(--k-primary-ink); }
 .k-research-search-submit:not(:disabled):hover { background: var(--k-primary-hover); }
 .k-watchlist-symbol > :last-child:not(:first-child) { text-align: left; }
+
+/* Guided scans and optional saved comparisons. */
+.k-scanner-scroll > .k-setup-picker { padding: 10px var(--scan-space) 7px; border-bottom: 1px solid var(--scan-line); }
+.k-scanner-scroll { scroll-padding-top: var(--k-scanner-sticky-height, 117px); }
+.k-scan-saved-panel:not([hidden]) {
+  display: grid; gap: 12px; padding: 14px var(--scan-space);
+  border-bottom: 1px solid var(--scan-line); background: var(--scan-raised);
+}
+.k-scan-saved-panel > h3, .k-scan-archive h3 { color: var(--c-text-strong); font-size: 16px; font-weight: 680; }
+.k-scan-saved-panel > details { padding-inline: 0; }
+.k-scan-save-account input { max-width: 420px; }
+.k-scan-new-toggle { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--c-text); }
+.k-scan-new-toggle input { accent-color: var(--k-primary-fill); }
+.k-scan-archive { display: flex; justify-content: space-between; align-items: end; flex-wrap: wrap; gap: 6px 12px; }
+.k-scan-archive p { color: var(--c-text-muted); font-size: 12px; }
+.k-scan-new-badge { display: table; color: var(--k-accent); font-weight: 650; padding: 1px 4px; border-radius: 3px; background: var(--k-wash); }
+.k-scan-home { min-width: 0; }
+.k-scan-home header, .k-scan-home li { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; justify-content: space-between; }
+.k-scan-home header, .k-scan-home li { padding-bottom: 8px; }
+.k-scan-home li { padding-top: 8px; border-top: 1px solid var(--research-line); }
+.k-scan-home header p, .k-scan-home-detail { margin-top: 4px; color: var(--c-text-muted); font-size: 12px; line-height: 1.45; }
+.k-scan-home-symbols { color: var(--k-info); font-size: 11px; margin-top: 3px; }

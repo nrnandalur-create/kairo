@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { onSavedScansChanged, requestSavedScans } from '../services/savedScans'
 
-const marketDay = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' })
+const closeDate = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' })
+const labelDate = value => closeDate.format(new Date(`${value}T12:00:00Z`))
 
-export default function SavedScanDigest({ userId, onOpenScan, onAnalyze }) {
+export default function SavedScanDigest({ userId, onOpenScan }) {
   const [state, setState] = useState(null)
   useEffect(() => {
     if (!userId) return
@@ -14,7 +15,10 @@ export default function SavedScanDigest({ userId, onOpenScan, onAnalyze }) {
       controller = current
       requestSavedScans('GET', undefined, current.signal)
         .then(data => { if (!current.signal.aborted) setState({ userId, data }) })
-        .catch(() => { if (!current.signal.aborted) setState({ userId, failed: true }) })
+        .catch(() => {
+          if (!current.signal.aborted) setState(previous => ({ userId, failed: true,
+            data: previous?.userId === userId ? previous.data : null }))
+        })
     }
     load()
     const unsubscribe = onSavedScansChanged(load)
@@ -27,38 +31,46 @@ export default function SavedScanDigest({ userId, onOpenScan, onAnalyze }) {
   }, [userId])
   if (!userId || state?.userId !== userId) return null
 
-  const { data } = state
-  const items = data?.digest ?? []
-  const alertCount = data?.isPro ? data.scans.filter(scan => scan.alerts_enabled).length : 0
-  if (!alertCount) return null
+  const { data, failed } = state
+  const scans = data?.scans ?? []
+  const digestByScan = new Map((data?.digest ?? []).map(item => [item.scan_id, item]))
+  if (!scans.length && !failed) return null
+
   return (
-    <section aria-labelledby="saved-scans-digest-title" className="rounded-2xl border border-[var(--c-border)] bg-[var(--c-card)] p-4 sm:p-5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <section aria-labelledby="saved-scans-digest-title" className="k-research-surface k-scan-home">
+      <header>
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-[.15em] text-[var(--k-accent)]">Saved Scans</p>
-          <h2 id="saved-scans-digest-title" className="mt-1 text-lg font-semibold text-[var(--c-text)]">New scan matches</h2>
+          <h2 id="saved-scans-digest-title">Your saved scans</h2>
+          <p>Pick up where you left off, or review new matches after the close.</p>
         </div>
-        <button type="button" onClick={onOpenScan} className="min-h-9 rounded-lg border border-[var(--c-border)] px-3 text-xs font-semibold text-[var(--c-text-muted)]">Open Scan</button>
-      </div>
-      {items.length === 0 ? <p className="mt-2 text-sm text-[var(--c-text-muted)]">No new-match digest yet. Your first completed comparison sets the baseline.</p> : <>
-        <p className="mt-2 text-xs text-[var(--c-text-muted)]">Latest digest · {marketDay.format(new Date(`${items[0].session_date}T00:00:00Z`))} close</p>
-        <ul className="mt-3 divide-y divide-[var(--c-border)]">
-          {items.map(item => <li key={item.scan_id} className="flex flex-wrap items-center gap-2 py-2">
-            <p className="mr-2 break-words text-sm font-semibold text-[var(--c-text)]">{item.name}</p>
-            {item.tickers.slice(0, 8).map(ticker => <button key={ticker} type="button"
-              onClick={() => onAnalyze ? onAnalyze(ticker) : onOpenScan()}
-              className="min-h-8 rounded border border-[var(--c-border)] px-2 font-mono text-xs text-[var(--c-text)]">{ticker}</button>)}
-            {item.tickers.length > 8 && <details className="text-xs text-[var(--c-text-muted)]">
-              <summary className="cursor-pointer">+{item.tickers.length - 8} more</summary>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {item.tickers.slice(8).map(ticker => <button key={ticker} type="button"
-                  onClick={() => onAnalyze ? onAnalyze(ticker) : onOpenScan()}
-                  className="min-h-8 rounded border border-[var(--c-border)] px-2 font-mono text-xs text-[var(--c-text)]">{ticker}</button>)}
-              </div>
-            </details>}
-          </li>)}
-        </ul>
-      </>}
+        <button type="button" onClick={() => onOpenScan({ showSaved: true })} className="k-research-button">Manage scans</button>
+      </header>
+      {failed && <p className="k-attention text-xs" role="status">Saved scans couldn’t refresh.{scans.length ? ' Showing the last available update.' : ''}</p>}
+      <ul>{scans.map(scan => {
+        const item = digestByScan.get(scan.id)
+        const hasNew = item?.tickers?.length > 0
+        const lastChecked = scan.last_session && labelDate(scan.last_session)
+        const olderMatch = hasNew && scan.last_session && item.session_date !== scan.last_session
+        return <li key={scan.id}>
+          <div className="min-w-0">
+            <p className="font-semibold text-sm text-[var(--c-text-strong)] break-words">{scan.name}</p>
+            <p className="k-scan-home-detail">
+              {scan.locked ? 'Available with Pro' : hasNew
+                ? `${olderMatch ? 'Last new matches: ' : ''}${item.tickers.length} new ${item.tickers.length === 1 ? 'match' : 'matches'} · ${labelDate(item.session_date)} close`
+                : scan.alerts_enabled ? (lastChecked ? `No new matches · Checked ${lastChecked} close` : 'Waiting for the first completed comparison')
+                : 'Saved to your account'}
+            </p>
+            {hasNew && <p className="k-scan-home-symbols">{item.tickers.slice(0, 5).join(', ')}
+              {item.tickers.length > 5 && ` +${item.tickers.length - 5} more`}</p>}
+          </div>
+          {!scan.locked && <button type="button" className="k-research-button" onClick={() => onOpenScan({
+            recipe: scan,
+            ...(hasNew ? { digest: { scanId: scan.id, session: item.session_date } } : {}),
+          })} aria-label={`${hasNew ? 'View new matches for' : 'Open'} ${scan.name}`}>
+            {hasNew ? 'View new matches' : 'Open scan'}
+          </button>}
+        </li>
+      })}</ul>
     </section>
   )
 }

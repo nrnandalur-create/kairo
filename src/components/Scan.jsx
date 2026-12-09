@@ -2,6 +2,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { SCAN_FILTERS, SEMICONDUCTOR_TICKERS } from '../../lib/savedScanFilters.js'
 import { ALL_OPERATORS, DEFAULT_OPERATOR, evaluateScannerRow, formatMetric, MAX_RULES, parseRule, SCANNER_FIELDS } from '../../lib/scannerRules.js'
 import { readScannerSnapshot, runScanner } from '../services/scanner'
+import { requestSavedScans } from '../services/savedScans'
+import ScannerSetupPicker from './ScannerSetupPicker'
 import SavedScansPanel from './SavedScansPanel'
 import ScannerQuickView from './ScannerQuickView'
 import { supabase } from '../lib/supabase'
@@ -13,18 +15,20 @@ const panel = 'k-scan-section'
 const dateFmt = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' })
 const dateLabel = iso => dateFmt.format(new Date(iso + 'T12:00:00Z'))
 const marketDay = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
-const setups = [
-  { id: 'oversold', name: 'Oversold', desc: 'RSI is 30 or lower at the latest completed close.' },
-  { id: 'rebounding', name: 'Oversold + Rebounding', desc: 'RSI was 30 or lower, then both RSI and price rose at the next close.' },
-  { id: 'any', name: 'Custom', desc: 'Build a screen with your own rules. All enabled rules have to match.' },
-]
+const setups = { oversold: 'Oversold stocks', rebounding: 'Starting to bounce', any: 'Custom rules' }
+const toScannerRecipe = scan => ({
+  setup: scan?.preset === 'custom' ? 'any' : scan?.preset ?? 'oversold',
+  sector: scan?.sector ?? '',
+  rules: Array.isArray(scan?.rules) ? scan.rules.filter(parseRule) : [],
+  earningsOnly: scan?.earnings_only === true,
+})
 const semiconductorSet = new Set(SEMICONDUCTOR_TICKERS)
 const storageKey = id => `kairo_scanner_recipes_v1:${id ?? 'guest'}`
 
 function loadRecipes(id) {
   try {
     const data = JSON.parse(localStorage.getItem(storageKey(id)))
-    return Array.isArray(data) ? data.filter(x => typeof x?.name === 'string' && setups.some(s => s.id === x.setup) &&
+    return Array.isArray(data) ? data.filter(x => typeof x?.name === 'string' && Object.hasOwn(setups, x.setup) &&
       Array.isArray(x.rules) && x.rules.length <= MAX_RULES && x.rules.every(parseRule)).slice(0, 25) : []
   } catch { return [] }
 }
@@ -87,15 +91,21 @@ function ScannerChip({ children, onRemove }) {
     : <span className="k-scanner-chip">{children}</span>
 }
 
-function ScannerBoard({ open, onClose, onAnalyze, userId }) {
-  const [setup, setSetup] = useState('oversold')
-  const [sector, setSector] = useState('')
-  const [rules, setRules] = useState([])
-  const [earningsOnly, setEarningsOnly] = useState(false)
-  const [snapshot, setSnapshot] = useState(readScannerSnapshot)
+function ScannerBoard({ open, onClose, onAnalyze, userId, launch }) {
+  const initial = toScannerRecipe(launch?.recipe)
+  const request = launch?.digest
+  const [setup, setSetup] = useState(initial.setup)
+  const [sector, setSector] = useState(initial.sector)
+  const [rules, setRules] = useState(initial.rules)
+  const [earningsOnly, setEarningsOnly] = useState(initial.earningsOnly)
+  const [snapshot, setSnapshot] = useState(() => request ? null : readScannerSnapshot())
+  const [archive, setArchive] = useState(() => request ? { loading: true } : null)
+  const [archiveRetry, retryArchive] = useState(0)
+  const [onlyNew, setOnlyNew] = useState(false)
+  const [savedOpen, setSavedOpen] = useState(launch?.showSaved === true)
   const [progress, setProgress] = useState(null)
   const [error, setError] = useState('')
-  const [sort, setSort] = useState('rsi')
+  const [sort, setSort] = useState(request ? 'new' : 'rsi')
   const [recipes, setRecipes] = useState(() => loadRecipes(userId))
   const [name, setName] = useState('')
   const [recipeError, setRecipeError] = useState('')
@@ -107,6 +117,8 @@ function ScannerBoard({ open, onClose, onAnalyze, userId }) {
   const touched = useRef(false)
   const closeRef = useRef(null)
   const filterToggleRef = useRef(null)
+  const savedToggleRef = useRef(null)
+  const toolbarRef = useRef(null)
   const sectorInputRef = useRef(null)
   const scrollRef = useRef(null)
   const positions = useRef(null)
@@ -134,7 +146,7 @@ function ScannerBoard({ open, onClose, onAnalyze, userId }) {
     const prior = document.activeElement
     closeRef.current?.focus()
     const controller = new AbortController()
-    if (!readScannerSnapshot()) void readBasicSnapshot(controller.signal).then(data => {
+    if (!request && !readScannerSnapshot()) void readBasicSnapshot(controller.signal).then(data => {
       if (!controller.signal.aborted && !touched.current && data) setSnapshot(data)
     }).catch(() => {})
     return () => {
@@ -142,7 +154,41 @@ function ScannerBoard({ open, onClose, onAnalyze, userId }) {
       activeScan.current?.abort()
       if (prior instanceof HTMLElement && document.activeElement === document.body) prior.focus({ preventScroll: true })
     }
-  }, [])
+  }, [request])
+
+  useEffect(() => {
+    if (!request) return
+    const controller = new AbortController()
+    requestSavedScans('GET', undefined, controller.signal, request)
+      .then(data => {
+        if (controller.signal.aborted) return
+        if (!data?.scan || data.session_date !== request.session || !Array.isArray(data.rows) || !Array.isArray(data.tickers)) {
+          throw new Error('The saved comparison is unavailable.')
+        }
+        const recipe = toScannerRecipe(data.scan)
+        setSetup(recipe.setup)
+        setSector(recipe.sector)
+        setRules(recipe.rules)
+        setEarningsOnly(recipe.earningsOnly)
+        setSnapshot({ session: data.session_date, rows: data.rows, total: data.total, benchmark: data.benchmark })
+        const tickers = [...new Set(data.tickers)]
+        setArchive({ name: data.scan.name, tickers, processed: data.processed })
+      })
+      .catch(err => {
+        if (!controller.signal.aborted) setArchive({ error: err.message })
+      })
+    return () => controller.abort()
+  }, [request, archiveRetry])
+
+  useLayoutEffect(() => {
+    if (!open || !toolbarRef.current || !scrollRef.current) return
+    const scroll = scrollRef.current
+    const observer = new ResizeObserver(([entry]) => {
+      scroll.style.setProperty('--k-scanner-sticky-height', `${Math.ceil(entry.target.getBoundingClientRect().height) + 8}px`)
+    })
+    observer.observe(toolbarRef.current)
+    return () => observer.disconnect()
+  }, [open])
 
   async function refresh() {
     touched.current = true
@@ -153,7 +199,14 @@ function ScannerBoard({ open, onClose, onAnalyze, userId }) {
     setProgress({ done: 0, total: 0 })
     try {
       const data = await runScanner(controller.signal, setProgress)
-      if (!controller.signal.aborted) setSnapshot(data)
+      if (!controller.signal.aborted) {
+        setSnapshot(data)
+        if (archive) {
+          setArchive(null)
+          setOnlyNew(false)
+          setSort('rsi')
+        }
+      }
     } catch (err) {
       if (!controller.signal.aborted) setError(err.message)
     } finally {
@@ -163,9 +216,11 @@ function ScannerBoard({ open, onClose, onAnalyze, userId }) {
 
   const parsed = useMemo(() => rules.map(parseRule), [rules])
   const valid = parsed.every(Boolean)
+  const newTickers = useMemo(() => new Set(archive?.tickers ?? []), [archive?.tickers])
   const matches = useMemo(() => {
     if (!snapshot || !valid) return { list: [], missing: 0, considered: 0 }
-    const scheduled = snapshot.earnings?.from === marketDay() ? new Set(snapshot.earnings.symbols) : null
+    const scheduled = snapshot.earnings?.from === marketDay() && Array.isArray(snapshot.earnings.symbols)
+      ? new Set(snapshot.earnings.symbols.map(symbol => symbol.replace('.', '-'))) : null
     const list = []
     // A changed earnings window is not comparable to a prior snapshot.
     const previous = !earningsOnly && snapshot.previous?.session < snapshot.session && snapshot.previous?.rows
@@ -175,7 +230,7 @@ function ScannerBoard({ open, onClose, onAnalyze, userId }) {
       if (sector && (sector === 'Semiconductors' ? !semiconductorSet.has(row.ticker) : row.sector !== sector)) continue
       considered++
       const result = evaluateScannerRow(row, { setup, rules: parsed, earningsOnly, scheduled })
-      if (result.match) {
+      if (result.match && (!onlyNew || newTickers.has(row.ticker))) {
         const before = previous?.get(row.ticker)
         const beforeMatch = before && evaluateScannerRow(before, { setup, rules: parsed, earningsOnly: false, scheduled: null })
         list.push({ ...row, reasons: result.reasons, newSince: beforeMatch && !beforeMatch.match && !beforeMatch.missing ? snapshot.previous.session : null })
@@ -183,9 +238,10 @@ function ScannerBoard({ open, onClose, onAnalyze, userId }) {
       if (result.missing) missing++
     }
     const val = row => Number.isFinite(row[sort]) ? row[sort] : sort === 'rsi' ? Infinity : -Infinity
-    list.sort((a, b) => (sort === 'rsi' ? val(a) - val(b) : val(b) - val(a)) || a.ticker.localeCompare(b.ticker))
+    list.sort((a, b) => (sort === 'new' ? Number(newTickers.has(b.ticker)) - Number(newTickers.has(a.ticker)) || (a.rsi ?? Infinity) - (b.rsi ?? Infinity)
+      : sort === 'rsi' ? val(a) - val(b) : val(b) - val(a)) || a.ticker.localeCompare(b.ticker))
     return { list, missing, considered }
-  }, [snapshot, valid, sector, setup, parsed, earningsOnly, sort])
+  }, [snapshot, valid, sector, setup, parsed, earningsOnly, sort, onlyNew, newTickers])
 
   const position = selected ? matches.list.findIndex(row => row.ticker === selected) : -1
   const inspected = position >= 0 ? matches.list[position] : null
@@ -220,7 +276,7 @@ function ScannerBoard({ open, onClose, onAnalyze, userId }) {
 
   function inspect(ticker) {
     if (!inspected) positions.current = { top: scrollRef.current?.scrollTop ?? 0, ticker }
-    if (!inspected) setFiltersOpen(false)
+    if (!inspected) { setFiltersOpen(false); setSavedOpen(false) }
     setSelected(ticker)
   }
 
@@ -251,10 +307,27 @@ function ScannerBoard({ open, onClose, onAnalyze, userId }) {
         pendingRestore.current = false
         setSelected(null)
       }
+      setSavedOpen(false)
       setFiltersOpen(true)
       scrollRef.current?.scrollTo({ top: 0 })
       requestAnimationFrame(() => sectorInputRef.current?.focus({ preventScroll: true }))
     }
+  }
+
+  function pickSetup(next) {
+    setSetup(next)
+    setLimit(36)
+    setSelected(null)
+    setSavedOpen(false)
+    if (next === 'any' && !filtersOpen) toggleFilters()
+  }
+
+  function toggleSaved() {
+    setSavedOpen(!savedOpen)
+    setSelected(null)
+    setFiltersOpen(false)
+    if (savedOpen) savedToggleRef.current?.focus({ preventScroll: true })
+    scrollRef.current?.scrollTo({ top: 0 })
   }
 
   function removeRule(index) {
@@ -268,6 +341,7 @@ function ScannerBoard({ open, onClose, onAnalyze, userId }) {
     setRules(recipe.rules)
     setEarningsOnly(recipe.earningsOnly === true)
     setLimit(36)
+    if (savedOpen) toggleSaved()
   }
 
   function persist(next) {
@@ -292,7 +366,7 @@ function ScannerBoard({ open, onClose, onAnalyze, userId }) {
     if (persist([...recipes.filter(r => r.id !== recipe.id), recipe])) setName('')
   }
 
-  const coverage = snapshot ? snapshot.total - snapshot.rows.length : 0
+  const coverage = snapshot && !archive ? snapshot.total - snapshot.rows.length : 0
   const candidateEarnings = snapshot?.earnings?.from === marketDay()
   const emptyTitle = !valid ? 'Fix the highlighted rule values' : matches.missing && matches.missing === matches.considered
     ? 'Data unavailable for these rules' : 'No matches on this snapshot'
@@ -316,13 +390,14 @@ function ScannerBoard({ open, onClose, onAnalyze, userId }) {
           </div>
           <div className="flex items-center gap-1.5 sm:gap-3">
             {progress ? <button className={button} type="button" onClick={() => { activeScan.current?.abort(); setProgress(null) }}>Cancel scan</button>
-              : <button type="button" onClick={refresh} className="k-primary k-scan-primary">{snapshot ? 'Refresh scan' : 'Run scan'}</button>}
+              : <button type="button" onClick={refresh} disabled={archive?.loading} className="k-primary k-scan-primary">{archive ? 'Run latest scan' : snapshot ? 'Refresh scan' : 'Run scan'}</button>}
             <button ref={closeRef} type="button" className="k-close" aria-label="Close scanner" onClick={onClose}>×</button>
           </div>
         </header>
         <div className="k-scanner-workspace" data-inspecting={Boolean(inspected)}>
           <div ref={scrollRef} className="k-scanner-scroll" inert={narrow && inspected ? true : undefined}>
-            <div className="k-scanner-toolbar">
+            {!archive && <ScannerSetupPicker setup={setup} onChange={pickSetup} onCustomize={toggleFilters} customizeOpen={filtersOpen} customizeRef={filterToggleRef} />}
+            <div className="k-scanner-toolbar" ref={toolbarRef}>
               <div className="k-scanner-toolbar-head">
                 <div className="k-scanner-summary">
                   <p className="k-scanner-count" tabIndex={-1} aria-live="polite">
@@ -330,37 +405,51 @@ function ScannerBoard({ open, onClose, onAnalyze, userId }) {
                   </p>
                   {snapshot && <p className="k-scanner-session"><time dateTime={snapshot.session}>{dateLabel(snapshot.session)}</time> close</p>}
                 </div>
-                <button ref={filterToggleRef} type="button" className={button + ' k-scanner-filter-toggle'} aria-controls="scanner-filter-builder"
-                  aria-expanded={filtersOpen} onClick={toggleFilters}><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none">
-                    <path d="M2 4h12M4 8h8M6 12h4" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
-                  </svg>{filtersOpen ? 'Hide filters' : 'Filters'}</button>
+                {!archive && <button ref={savedToggleRef} type="button" className={button} aria-controls="scanner-saved-panel" aria-expanded={savedOpen}
+                  onClick={toggleSaved}>{savedOpen ? 'Hide saved scans' : 'Save scan'}</button>}
+                {newTickers.size > 0 && <label className="k-scan-new-toggle"><input type="checkbox" checked={onlyNew}
+                  onChange={event => { setOnlyNew(event.target.checked); setLimit(36); setSelected(null) }} /> New only</label>}
                 <label className={label + ' k-scanner-sort'}>Sort
                   <select aria-label="Sort matches" className={input} value={sort} onChange={e => { setSort(e.target.value); setLimit(36) }}>
-                    <option value="rsi">Lowest RSI</option><option value="relativeVolume">Relative volume</option>
+                    {archive && <option value="new">New matches first</option>}<option value="rsi">Lowest RSI</option><option value="relativeVolume">Relative volume</option>
                     <option value="dollarVolume">Dollar volume</option><option value="change">Biggest gain</option>
                   </select>
                 </label>
               </div>
-              <div className="k-scanner-chips" role="group" aria-label="Active filters">
-                {setup !== 'any' ? <ScannerChip onRemove={() => { setSetup('any'); setLimit(36) }}>{setups.find(s => s.id === setup)?.name}</ScannerChip> : <ScannerChip>Custom</ScannerChip>}
-                {sector && <ScannerChip onRemove={() => { setSector(''); setLimit(36) }}>{sector}</ScannerChip>}
-                {rules.map((rule, index) => <ScannerChip key={index} onRemove={() => removeRule(index)}>
+              {(sector || rules.length > 0 || earningsOnly || archive?.name) && <div className="k-scanner-chips" role="group" aria-label="Active filters">
+                {archive?.name && <ScannerChip>{setups[setup]}</ScannerChip>}
+                {sector && <ScannerChip onRemove={archive ? undefined : () => { setSector(''); setLimit(36) }}>{sector}</ScannerChip>}
+                {rules.map((rule, index) => <ScannerChip key={index} onRemove={archive ? undefined : () => removeRule(index)}>
                   {`${SCANNER_FIELDS[rule.field].label} ${ALL_OPERATORS[rule.op]} ${parsed[index] ? formatMetric(rule.field, parsed[index].value) : '…'}`}
                 </ScannerChip>)}
-                {earningsOnly && <ScannerChip onRemove={() => { setEarningsOnly(false); setLimit(36) }}>Exclude upcoming earnings</ScannerChip>}
-              </div>
+                {earningsOnly && <ScannerChip onRemove={archive ? undefined : () => { setEarningsOnly(false); setLimit(36) }}>Exclude upcoming earnings</ScannerChip>}
+              </div>}
             </div>
+            {!archive && <section id="scanner-saved-panel" className="k-scan-saved-panel" aria-label="Save or manage scans" hidden={!savedOpen}>
+              <h3>Save or manage scans</h3>
+              {savedOpen && userId && <SavedScansPanel userId={userId}
+                config={{ preset: setup === 'any' ? 'custom' : setup, sector: sector || null, rules: parsed, earningsOnly }}
+                allowSave={valid} onActivate={scan => apply(toScannerRecipe(scan))} />}
+              {!userId && <p className={label}>Sign in to sync a preset across devices, or save a setup on this browser below.</p>}
+            <details className={panel}>
+              <summary className="cursor-pointer text-sm font-semibold text-[var(--c-text)]">Custom scans on this device {recipes.length ? `(${recipes.length})` : ''}</summary>
+              <div className="mt-2 space-y-2">
+                <p className={label}>Saves all your rules in this browser. These custom scans don’t send alerts or sync across devices.</p>
+                <form onSubmit={save} className="flex gap-2">
+                  <input aria-label="Custom scan name" maxLength={48} placeholder="Name this scan" className={input} value={name} onChange={e => setName(e.target.value)} />
+                  <button type="submit" disabled={!valid || !name.trim()} className={button}>Save</button>
+                </form>
+                {recipeError && <p role="alert" className={label}>{recipeError}</p>}
+                {recipes.map(x => <div key={x.id} className="flex gap-2 justify-between items-center border-t border-[var(--c-border)] pt-2">
+                  <button type="button" onClick={() => apply(x)} className="text-sm break-all text-left text-[var(--c-text)] underline">{x.name}</button>
+                  <button type="button" aria-label={`Delete custom scan ${x.name}`} className={button} onClick={() => persist(recipes.filter(y => y.id !== x.id))}>Delete</button>
+                </div>)}
+              </div>
+            </details>
+            </section>}
             <div className="k-scanner-grid" data-filters-open={filtersOpen}>
           <div id="scanner-filter-builder" className="k-scanner-filters min-w-0">
             <div className={panel + ' space-y-3'}>
-              <fieldset>
-                <legend className={label + ' mb-2'}>Start with a setup</legend>
-                <div className="flex flex-wrap gap-1.5">
-                  {setups.map(s => <button type="button" className={button + (s.id === setup ? ' k-scan-preset-active' : '')}
-                    key={s.id} aria-pressed={s.id === setup} onClick={() => { setSetup(s.id); setLimit(36) }}>{s.name}</button>)}
-                </div>
-              </fieldset>
-              <p className={label}>{setups.find(s => s.id === setup)?.desc}</p>
               <label className="block">
                 <span className={label}>Sector / industry</span>
                 <select ref={sectorInputRef} aria-label="Sector or industry" className={input + ' mt-1'} value={sector} onChange={e => { setSector(e.target.value); setLimit(36) }}>
@@ -384,39 +473,28 @@ function ScannerBoard({ open, onClose, onAnalyze, userId }) {
               {earningsOnly && !candidateEarnings && <p className={label}>The earnings calendar is unavailable for this snapshot. Refresh to retry.</p>}
               <details className={label}>
                 <summary className="cursor-pointer underline underline-offset-2">How the metrics are calculated</summary>
-                <p className="mt-2">Relative volume compares final session volume to the previous 20 sessions. Average dollar volume uses close × volume over those same previous sessions. Moving averages and the 20-day closing high include the latest completed close. The earnings calendar includes today and six more calendar days; dates may change.</p>
+                <p className="mt-2">RSI measures recent price momentum from 0 to 100. A low RSI doesn’t guarantee a bounce. Relative volume compares final session volume to the previous 20 sessions. Average dollar volume uses close × volume over those same previous sessions. Moving averages and the 20-day closing high include the latest completed close. The earnings calendar includes today and six more calendar days; dates may change.</p>
               </details>
             </div>
-            <details className={panel}>
-              <summary className="cursor-pointer text-sm font-semibold text-[var(--c-text)]">Custom scans on this device {recipes.length ? `(${recipes.length})` : ''}</summary>
-              <div className="mt-2 space-y-2">
-                <p className={label}>Saves all your rules in this browser. These custom scans don’t send alerts or sync across devices.</p>
-                <form onSubmit={save} className="flex gap-2">
-                  <input aria-label="Custom scan name" maxLength={48} placeholder="Name this scan" className={input} value={name} onChange={e => setName(e.target.value)} />
-                  <button type="submit" disabled={!valid || !name.trim()} className={button}>Save</button>
-                </form>
-                {recipeError && <p role="alert" className={label}>{recipeError}</p>}
-                {recipes.map(x => <div key={x.id} className="flex gap-2 justify-between items-center border-t border-[var(--c-border)] pt-2">
-                  <button type="button" onClick={() => apply(x)} className="text-sm break-all text-left text-[var(--c-text)] underline">{x.name}</button>
-                  <button type="button" aria-label={`Delete custom scan ${x.name}`} className={button} onClick={() => persist(recipes.filter(y => y.id !== x.id))}>Delete</button>
-                </div>)}
-              </div>
-            </details>
-            {userId && <SavedScansPanel userId={userId}
-              preset={setup === 'rebounding' ? 'rebounding' : 'oversold'} sector={sector || null}
-              allowSave={setup !== 'any' && !rules.length && !earningsOnly}
-              onActivate={scan => apply({ setup: scan.preset, sector: scan.sector, rules: [], earningsOnly: false })} />}
             <button type="button" className={button + " k-scanner-view-results"} onClick={toggleFilters}>View results</button>
           </div>
           <div className="k-scanner-results min-w-0">
+            {archive?.loading && <p className={panel + ' ' + label} role="status">Opening the saved comparison…</p>}
+            {archive?.error && <div className={panel}><p role="alert" className="text-sm k-attention">{archive.error}</p>
+              <button type="button" className={button + ' mt-2'} onClick={() => { setArchive({ loading: true }); retryArchive(value => value + 1) }}>Try again</button>
+            </div>}
+            {archive?.name && <section aria-label="Saved comparison" className={panel + ' k-scan-archive'}>
+              <div><h3>{archive.name}</h3><p>{dateLabel(snapshot.session)} close · {newTickers.size} new {newTickers.size === 1 ? 'match' : 'matches'}</p></div>
+              <p>New names are marked. This is the saved comparison, not a new scan.</p>
+            </section>}
             {snapshot?.basic && <p className={panel + ' ' + label}>Showing the last basic RSI scan. Refresh to calculate volume, moving averages, chart previews, and earnings filters.</p>}
             {progress && <p role="status" className={panel + ' ' + label}>{progress.total ? `Scanning batches ${progress.done}/${progress.total}…` : 'Checking the latest market close…'}
               {snapshot && ' Showing the prior snapshot until this scan finishes.'}</p>}
             {error && <p role="alert" className={panel + ' text-sm text-[var(--c-text)]'}>{error}</p>}
-            {!snapshot && !progress && !error && <p className={panel + ' ' + label}>Run a scan to check the latest completed S&amp;P 500 session. The last full snapshot opens instantly on this device.</p>}
+            {!snapshot && !progress && !error && !archive && <p className={panel + ' ' + label}>Run a scan to check the latest completed S&amp;P 500 session. The last full snapshot opens instantly on this device.</p>}
             {snapshot && !matches.list.length && <div className={panel}>
               <p className="font-semibold text-sm text-[var(--c-text)]">{emptyTitle}</p>
-              <p className={label + ' mt-1'}>{!valid ? 'The scan will update once the values are valid.' : matches.missing ? 'Missing data was excluded, not counted as a match.' : 'Try a different setup or loosen one of your rules.'}</p>
+              <p className={label + ' mt-1'}>{!valid ? 'The scan will update once the values are valid.' : matches.missing ? 'Missing data was excluded, not counted as a match.' : archive ? 'No matching rows are available for this archived comparison.' : 'Try a different setup or loosen one of your rules.'}</p>
             </div>}
             {matches.list.length > 0 && <table ref={gridRef} className="k-scanner-table">
               <caption className="sr-only">Matching stocks at the latest scanned close</caption>
@@ -433,7 +511,7 @@ function ScannerBoard({ open, onClose, onAnalyze, userId }) {
               <tbody>{matches.list.slice(0, limit).map(stock => {
                 const reason = stock.reasons[0] ?? (sector ? `In ${sector}` : 'No rules applied')
                 const additionalReasons = Math.max(0, stock.reasons.length - 1) + Number(Boolean(sector && stock.reasons.length))
-                return <tr key={stock.ticker} data-selected={inspected?.ticker === stock.ticker} className="k-scanner-result"
+                return <tr key={stock.ticker} data-selected={inspected?.ticker === stock.ticker} data-new={newTickers.has(stock.ticker)} className="k-scanner-result"
                   onClick={event => {
                     if (!event.target.closest('button') && !window.getSelection()?.toString()) inspect(stock.ticker)
                   }}>
@@ -442,7 +520,7 @@ function ScannerBoard({ open, onClose, onAnalyze, userId }) {
                       onClick={() => inspect(stock.ticker)} aria-label={`Quick view ${stock.ticker}`} aria-expanded={inspected?.ticker === stock.ticker} aria-controls={inspected?.ticker === stock.ticker ? "scanner-ticker-quick-view" : undefined}
                       className="k-scanner-result-trigger">{stock.ticker}<span aria-hidden="true">›</span></button>
                     <div className="k-scan-company">{stock.name}</div>
-                    {stock.newSince && <div className="k-scan-new">New since {dateLabel(stock.newSince)}</div>}
+                    {newTickers.has(stock.ticker) ? <div className="k-scan-new k-scan-new-badge">New match</div> : stock.newSince && <div className="k-scan-new">New since {dateLabel(stock.newSince)}</div>}
                     <div className="k-scan-inline-reason">{reason}{additionalReasons > 0 && ` · +${additionalReasons} more`}</div>
                   </th>
                   <td className="k-scan-number">{Number.isFinite(stock.price) ? formatMetric('price', stock.price) : <span aria-label="Unavailable">—</span>}</td>
@@ -454,7 +532,7 @@ function ScannerBoard({ open, onClose, onAnalyze, userId }) {
             </table>}
             {matches.list.length > limit && <button type="button" onClick={() => setLimit(limit + 36)} className={button + ' k-scan-more'}>Show more results</button>}
             <footer className="k-scanner-footnote">
-              {snapshot && <p>{snapshot.rows.length}/{snapshot.total} tickers covered{coverage > 0 && ` · ${coverage} unavailable`}
+              {snapshot && <p>{archive ? archive.processed : snapshot.rows.length}/{snapshot.total} tickers covered{!archive && coverage > 0 && ` · ${coverage} unavailable`}
                 {matches.missing > 0 && ` · ${matches.missing} lacked inputs for your rules`}</p>}
               {snapshot && !snapshot.basic && <p>Market data: Yahoo Finance. Earnings calendar: Finnhub. Not live quotes.</p>}
               <p>Technical signals are for research, not buy or sell recommendations.</p>
@@ -463,7 +541,7 @@ function ScannerBoard({ open, onClose, onAnalyze, userId }) {
             </div>
           </div>
           {inspected && <aside id="scanner-ticker-quick-view" ref={quickRef} className="k-scanner-detail" aria-label="Ticker quick view">
-            <ScannerQuickView stock={sector ? { ...inspected, reasons: [`Sector / industry: ${sector}`, ...inspected.reasons] } : inspected} session={snapshot?.session} position={position} count={matches.list.length}
+            <ScannerQuickView stock={sector ? { ...inspected, reasons: [`Sector / industry: ${sector}`, ...inspected.reasons] } : inspected} session={snapshot?.session} setup={setup} benchmark={snapshot?.benchmark} earnings={snapshot?.earnings} position={position} count={matches.list.length}
               onBack={backToMatches} onPrevious={() => jumpMatch(-1)} onNext={() => jumpMatch(1)} onAnalyze={fullAnalysis} />
           </aside>}
         </div>
