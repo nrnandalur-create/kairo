@@ -171,6 +171,7 @@ export default function App() {
   const [onboarded, setOnboarded] = useState(() => !!localStorage.getItem('kairo_onboarded'))
   const [tourOpen, setTourOpen] = useState(false)
   const [scanOpen,      setScanOpen]      = useState(false)
+  const [returnToScan, setReturnToScan] = useState(false)
   const [portfolioOpen, setPortfolioOpen] = useState(false)
   const [sectorsOpen,   setSectorsOpen]   = useState(false)
   const [compareOpen,   setCompareOpen]   = useState(false)
@@ -183,6 +184,20 @@ export default function App() {
   const [replayOpen,      setReplayOpen]      = useState(false)
 
   const isLoading = loading.market || loading.ai
+
+  const closeScanner = () => {
+    setScanOpen(false)
+    setReturnToScan(false)
+  }
+  const openAnalysisFromScan = (symbol) => {
+    setReturnToScan(true)
+    setScanOpen(false)
+    window.scrollTo({ top: 0, behavior: 'instant' })
+    handleSearch(symbol)
+  }
+  useEffect(() => {
+    if (returnToScan && !scanOpen) document.getElementById('k-scanner-return')?.focus({ preventScroll: true })
+  }, [returnToScan, scanOpen])
 
   const handleSearch = async (rawSymbol) => {
     const benchmark = indexSymbol(rawSymbol)
@@ -511,6 +526,8 @@ export default function App() {
     const onKey = (e) => {
       if (isTyping(document.activeElement)) return
       if (e.metaKey || e.ctrlKey || e.altKey) return
+      const scannerHeading = document.getElementById('scanner-title')
+      if (scannerHeading && !scannerHeading.closest('[hidden]')) return
       switch (e.key) {
         case 'p': setPortfolioOpen(true); break
         case 's': setSectorsOpen(true);   break
@@ -689,6 +706,15 @@ export default function App() {
 
       {/* ── Main ── */}
       <main id="main-content" tabIndex={-1} className="k-frame k-main flex-1 w-full mx-auto flex flex-col">
+        {returnToScan && !scanOpen && (
+          <div className="k-scanner-return-bar">
+            <button id="k-scanner-return" type="button" className="k-scanner-return" onClick={() => {
+              setScanOpen(true)
+              setReturnToScan(false)
+            }}>← Back to scanner results</button>
+            <span>Filters, sorting, and scroll position are saved.</span>
+          </div>
+        )}
 
         {!viewingIndex && !hasData && !isLoading && (
           <WorkspaceIntro
@@ -1026,9 +1052,9 @@ export default function App() {
 
       {/* ── Modals (code-split via React.lazy) ── */}
       {/* Conditional render so each modal's JS chunk is only fetched on first open. */}
-      {scanOpen && (
+      {(scanOpen || returnToScan) && (
         <Suspense fallback={null}>
-          <Scan open onClose={() => setScanOpen(false)} onAnalyze={handleSearch} userId={user?.id} />
+          <Scan open={scanOpen} onClose={closeScanner} onAnalyze={openAnalysisFromScan} userId={user?.id} />
         </Suspense>
       )}
       {portfolioOpen && (
