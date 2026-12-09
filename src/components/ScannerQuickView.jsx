@@ -2,7 +2,7 @@ import { useId } from 'react'
 import { formatMetric } from '../../lib/scannerRules.js'
 
 const dateFormatter = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' })
-const secondary = 'inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-[var(--c-border-strong)] px-2.5 text-xs font-semibold text-[var(--c-text)] hover:bg-[var(--c-hover-bg)] disabled:opacity-45 disabled:cursor-default'
+const secondary = 'k-scan-button'
 
 function Arrow({ reverse = false }) {
   return <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none">
@@ -18,9 +18,9 @@ function CloseChart({ values }) {
   const line = points.map(p => p.join(',')).join(' ')
   const [endX, endY] = points.at(-1)
   return (
-    <figure className="rounded-lg border border-[var(--c-border)] bg-[var(--c-input-bg)] p-2.5">
+    <figure className="k-scan-chart">
       <figcaption className="text-[11px] text-[var(--c-text-muted)]">Last {view.length} completed closes</figcaption>
-      <svg aria-hidden="true" viewBox="0 0 200 72" preserveAspectRatio="none" className="mt-1 block h-20 w-full text-[var(--k-accent)]">
+      <svg aria-hidden="true" viewBox="0 0 200 72" preserveAspectRatio="none" className="mt-1 block h-20 w-full text-[var(--c-text-muted)]">
         <path d="M6 24H194 M6 48H194 M6 68H194" stroke="currentColor" strokeOpacity=".16" fill="none" vectorEffect="non-scaling-stroke" />
         <polygon points={`6,68 ${line} 194,68`} fill="currentColor" fillOpacity=".10" />
         <polyline points={line} fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
@@ -47,7 +47,7 @@ export default function ScannerQuickView({ stock, session, position, count, onBa
   const reasons = Array.isArray(stock.reasons) ? stock.reasons : []
 
   return (
-    <section className="k-scanner-quick-view min-w-0 space-y-3 rounded-xl border border-[var(--k-panel-edge)] bg-[var(--c-card)] p-3 sm:p-4" aria-labelledby={headingId}>
+    <section className="k-scanner-quick-view min-w-0 k-scan-inspect-content" aria-labelledby={headingId}>
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
         <button type="button" className={secondary} onClick={onBack}><Arrow reverse />Back to results</button>
         {hasPosition && <span className="text-xs tabular-nums text-[var(--c-text-muted)]">{position + 1} of {count} matches</span>}
@@ -57,14 +57,14 @@ export default function ScannerQuickView({ stock, session, position, count, onBa
         {stock.sector && <p className="text-[11px] font-semibold text-[var(--c-text-muted)]">{stock.sector}</p>}
         <h3 id={headingId} tabIndex={-1} data-scanner-quick-heading className="break-words text-xl font-bold leading-tight text-[var(--c-text-strong)]">{stock.ticker}</h3>
         {stock.name && <p className="break-words text-sm text-[var(--c-text)]">{stock.name}</p>}
-        <p className="mt-2 text-lg font-semibold tabular-nums text-[var(--c-text-strong)]">{formatMetric('price', stock.price)}</p>
+        <p className="k-scan-price">{formatMetric('price', stock.price)}</p>
         <p className="text-xs text-[var(--c-text-muted)]">{asOf ? <><time dateTime={rawDate}>{asOf}</time> close</> : 'Closing date unavailable'}</p>
       </div>
 
       <CloseChart values={stock.spark} />
-      <dl className="grid grid-cols-2 gap-2">
+      <dl className="k-scan-metrics">
         {metrics.map(([field, label]) => (
-          <div key={field} className="min-w-0 rounded-lg border border-[var(--c-border)] bg-[var(--c-input-bg)] p-2">
+          <div key={field} className="k-scan-metric">
             <dt className="text-[11px] text-[var(--c-text-muted)]">{label}</dt>
             <dd className="break-words text-sm font-semibold tabular-nums text-[var(--c-text)]">{field === 'change' && Number.isFinite(stock[field]) && stock[field] > 0 ? '+' : ''}{formatMetric(field, stock[field])}</dd>
           </div>
@@ -83,7 +83,7 @@ export default function ScannerQuickView({ stock, session, position, count, onBa
       <div className="flex flex-wrap items-center gap-2 border-t border-[var(--c-border)] pt-2">
         <button type="button" className={secondary} aria-label="Previous match" onClick={onPrevious} disabled={!hasPosition || position === 0}><Arrow reverse />Previous</button>
         <button type="button" className={secondary} aria-label="Next match" onClick={onNext} disabled={!hasPosition || position >= count - 1}>Next<Arrow /></button>
-        <button type="button" className="k-primary inline-flex min-h-10 flex-1 items-center justify-center whitespace-nowrap rounded-lg bg-[#22B585] px-3 text-xs font-bold" onClick={() => onAnalyze(stock.ticker)}>Full analysis</button>
+        <button type="button" className="k-primary k-scan-primary flex-1" onClick={() => onAnalyze(stock.ticker)}>Full analysis</button>
       </div>
     </section>
   )

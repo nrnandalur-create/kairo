@@ -6,10 +6,10 @@ import SavedScansPanel from './SavedScansPanel'
 import ScannerQuickView from './ScannerQuickView'
 import { supabase } from '../lib/supabase'
 
-const button = 'min-h-10 px-3 py-1.5 rounded-lg border border-[var(--c-border-strong)] text-xs font-semibold text-[var(--c-text)] bg-[var(--c-input-bg)] hover:bg-[var(--c-hover-bg)] disabled:opacity-50'
-const input = 'w-full min-w-0 min-h-10 rounded-lg border border-[var(--c-input-border)] px-2.5 text-sm bg-[var(--c-input-bg)] text-[var(--c-text)]'
+const button = 'k-scan-button'
+const input = 'k-scan-input'
 const label = 'text-xs font-medium text-[var(--c-text-muted)]'
-const panel = 'rounded-xl border border-[var(--c-border)] p-3 sm:p-4 bg-[var(--c-input-bg)]'
+const panel = 'k-scan-section'
 const dateFmt = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' })
 const dateLabel = iso => dateFmt.format(new Date(iso + 'T12:00:00Z'))
 const marketDay = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
@@ -34,13 +34,13 @@ function Sparkline({ values }) {
   const lo = Math.min(...values), hi = Math.max(...values)
   const points = values.map((v, i) => `${2 + 92 * i / (values.length - 1)},${hi === lo ? 12 : 22 - 20 * (v - lo) / (hi - lo)}`).join(' ')
   return <svg viewBox="0 0 96 24" width="96" height="24" role="img" aria-label="Last 20 completed closes"
-    className="block max-w-full text-[var(--k-accent)]" preserveAspectRatio="none">
+    className="block max-w-full text-[var(--c-text-muted)]" preserveAspectRatio="none">
     <polyline points={points} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
   </svg>
 }
 
 function RuleRow({ rule, index, update, remove }) {
-  return <div className="grid grid-cols-[minmax(0,1fr)_4rem_5.5rem_auto] sm:grid-cols-[minmax(0,1fr)_5.25rem_7rem_auto] gap-1.5 sm:gap-2 items-center">
+  return <div className="k-scan-rule">
     <select aria-label={`Rule ${index + 1} metric`} value={rule.field} className={input} onChange={event => {
       const field = event.target.value
       update({ field, op: DEFAULT_OPERATOR[field] ?? 'gte', value: SCANNER_FIELDS[field].suggested })
@@ -54,7 +54,7 @@ function RuleRow({ rule, index, update, remove }) {
     <input type="number" inputMode="decimal" step="any" min={SCANNER_FIELDS[rule.field].min} max={SCANNER_FIELDS[rule.field].max}
       aria-label={`Rule ${index + 1} threshold`} value={rule.value} className={input} onChange={e => update({ ...rule, value: e.target.value })} />
     <button type="button" aria-label={`Remove rule ${index + 1}`} onClick={remove}
-      className={button + ' px-2'}>×</button>
+      className={button + ' k-scan-remove-rule'}>×</button>
   </div>
 }
 
@@ -189,11 +189,12 @@ function ScannerBoard({ open, onClose, onAnalyze, userId }) {
 
   const position = selected ? matches.list.findIndex(row => row.ticker === selected) : -1
   const inspected = position >= 0 ? matches.list[position] : null
+  const inspectedTicker = inspected?.ticker
 
   useLayoutEffect(() => {
     if (!open) return
-    if (inspected) {
-      if (!narrow) resultButtons.current.get(inspected.ticker)?.scrollIntoView({ block: 'nearest' })
+    if (inspectedTicker) {
+      if (!narrow) resultButtons.current.get(inspectedTicker)?.scrollIntoView({ block: 'nearest' })
       if (quickRef.current) quickRef.current.scrollTop = 0
       quickRef.current?.querySelector('[data-scanner-quick-heading]')?.focus({ preventScroll: true })
       return
@@ -205,7 +206,7 @@ function ScannerBoard({ open, onClose, onAnalyze, userId }) {
     scrollRef.current.scrollTop = last.top
     const trigger = resultButtons.current.get(last.ticker)
     ;(trigger ?? filterToggleRef.current ?? closeRef.current)?.focus({ preventScroll: true })
-  }, [open, inspected?.ticker, narrow])
+  }, [open, inspectedTicker, narrow])
 
   useEffect(() => {
     const inputs = [snapshot, setup, sector, parsed, earningsOnly, sort]
@@ -297,8 +298,8 @@ function ScannerBoard({ open, onClose, onAnalyze, userId }) {
     ? 'Data unavailable for these rules' : 'No matches on this snapshot'
   return (
     <div hidden={!open} className={open ? "fixed inset-0 z-50 flex justify-end" : "hidden"}>
-      <div className="absolute inset-0 bg-black/65 backdrop-blur-sm" aria-hidden="true" onClick={onClose} />
-      <section role="dialog" aria-modal="true" aria-labelledby="scanner-title" className="relative w-full max-w-[1240px] h-full min-h-0 flex flex-col bg-[var(--c-card)] border-l border-[var(--c-border-strong)] shadow-2xl"
+      <div className="absolute inset-0 bg-black/55" aria-hidden="true" onClick={onClose} />
+      <section role="dialog" aria-modal="true" aria-labelledby="scanner-title" className="k-scanner-shell relative w-full max-w-[1240px] h-full min-h-0 flex flex-col border-l border-[var(--c-border)]"
         onKeyDown={event => {
           if (event.key === 'Escape') { event.stopPropagation(); if (inspected) backToMatches(); else onClose(); return }
           if (event.key !== 'Tab') return
@@ -308,14 +309,14 @@ function ScannerBoard({ open, onClose, onAnalyze, userId }) {
           if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus() }
           else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus() }
         }}>
-        <header className="flex items-center justify-between shrink-0 gap-2 border-b border-[var(--c-border)] px-3 sm:px-6 py-3">
+        <header className="k-scanner-header flex items-center justify-between shrink-0 gap-2 border-b border-[var(--c-border)]">
           <div className="k-dialog-heading">
-            <p>S&amp;P 500 · Daily close</p>
             <h2 id="scanner-title">Stock Scanner</h2>
+            <p>S&amp;P 500 <span aria-hidden="true">·</span> Daily close</p>
           </div>
           <div className="flex items-center gap-1.5 sm:gap-3">
             {progress ? <button className={button} type="button" onClick={() => { activeScan.current?.abort(); setProgress(null) }}>Cancel scan</button>
-              : <button type="button" onClick={refresh} className="k-primary min-h-10 rounded-lg bg-[#22B585] px-3 text-xs font-bold">{snapshot ? 'Refresh scan' : 'Run scan'}</button>}
+              : <button type="button" onClick={refresh} className="k-primary k-scan-primary">{snapshot ? 'Refresh scan' : 'Run scan'}</button>}
             <button ref={closeRef} type="button" className="k-close" aria-label="Close scanner" onClick={onClose}>×</button>
           </div>
         </header>
@@ -323,19 +324,24 @@ function ScannerBoard({ open, onClose, onAnalyze, userId }) {
           <div ref={scrollRef} className="k-scanner-scroll" inert={narrow && inspected ? true : undefined}>
             <div className="k-scanner-toolbar">
               <div className="k-scanner-toolbar-head">
-                <p className="k-scanner-count" tabIndex={-1} aria-live="polite">
-                  {snapshot && valid ? `${matches.list.length} ${matches.list.length === 1 ? 'match' : 'matches'}` : 'Scan results'}
-                </p>
+                <div className="k-scanner-summary">
+                  <p className="k-scanner-count" tabIndex={-1} aria-live="polite">
+                    {snapshot && valid ? `${matches.list.length} ${matches.list.length === 1 ? 'match' : 'matches'}` : 'Scan results'}
+                  </p>
+                  {snapshot && <p className="k-scanner-session"><time dateTime={snapshot.session}>{dateLabel(snapshot.session)}</time> close</p>}
+                </div>
                 <button ref={filterToggleRef} type="button" className={button + ' k-scanner-filter-toggle'} aria-controls="scanner-filter-builder"
-                  aria-expanded={filtersOpen} onClick={toggleFilters}>{filtersOpen ? 'Hide filters' : 'Edit filters'}</button>
+                  aria-expanded={filtersOpen} onClick={toggleFilters}><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none">
+                    <path d="M2 4h12M4 8h8M6 12h4" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+                  </svg>{filtersOpen ? 'Hide filters' : 'Filters'}</button>
                 <label className={label + ' k-scanner-sort'}>Sort
-                  <select aria-label="Sort matches" className={input + ' !w-auto'} value={sort} onChange={e => { setSort(e.target.value); setLimit(36) }}>
+                  <select aria-label="Sort matches" className={input} value={sort} onChange={e => { setSort(e.target.value); setLimit(36) }}>
                     <option value="rsi">Lowest RSI</option><option value="relativeVolume">Relative volume</option>
                     <option value="dollarVolume">Dollar volume</option><option value="change">Biggest gain</option>
                   </select>
                 </label>
               </div>
-              <div className="k-scanner-chips" aria-label="Active filters">
+              <div className="k-scanner-chips" role="group" aria-label="Active filters">
                 {setup !== 'any' ? <ScannerChip onRemove={() => { setSetup('any'); setLimit(36) }}>{setups.find(s => s.id === setup)?.name}</ScannerChip> : <ScannerChip>Custom</ScannerChip>}
                 {sector && <ScannerChip onRemove={() => { setSector(''); setLimit(36) }}>{sector}</ScannerChip>}
                 {rules.map((rule, index) => <ScannerChip key={index} onRemove={() => removeRule(index)}>
@@ -345,12 +351,12 @@ function ScannerBoard({ open, onClose, onAnalyze, userId }) {
               </div>
             </div>
             <div className="k-scanner-grid" data-filters-open={filtersOpen}>
-          <div id="scanner-filter-builder" className="k-scanner-filters space-y-3 min-w-0">
+          <div id="scanner-filter-builder" className="k-scanner-filters min-w-0">
             <div className={panel + ' space-y-3'}>
               <fieldset>
                 <legend className={label + ' mb-2'}>Start with a setup</legend>
                 <div className="flex flex-wrap gap-1.5">
-                  {setups.map(s => <button type="button" className={button + (s.id === setup ? ' !border-[var(--k-accent)] !text-[var(--k-accent)]' : '')}
+                  {setups.map(s => <button type="button" className={button + (s.id === setup ? ' k-scan-preset-active' : '')}
                     key={s.id} aria-pressed={s.id === setup} onClick={() => { setSetup(s.id); setLimit(36) }}>{s.name}</button>)}
                 </div>
               </fieldset>
@@ -402,13 +408,8 @@ function ScannerBoard({ open, onClose, onAnalyze, userId }) {
               onActivate={scan => apply({ setup: scan.preset, sector: scan.sector, rules: [], earningsOnly: false })} />}
             <button type="button" className={button + " k-scanner-view-results"} onClick={toggleFilters}>View results</button>
           </div>
-          <div className="k-scanner-results space-y-3 min-w-0">
-            {snapshot && <p className={label}>
-              {dateLabel(snapshot.session)} close · {snapshot.rows.length}/{snapshot.total} tickers covered{coverage > 0 && ` · ${coverage} unavailable`}
-              {matches.missing > 0 && ` · ${matches.missing} lacked inputs for your rules`}
-            </p>}
+          <div className="k-scanner-results min-w-0">
             {snapshot?.basic && <p className={panel + ' ' + label}>Showing the last basic RSI scan. Refresh to calculate volume, moving averages, chart previews, and earnings filters.</p>}
-            {snapshot && !snapshot.basic && <p className={label}>Market data: Yahoo Finance. Earnings calendar: Finnhub. Not live quotes.</p>}
             {progress && <p role="status" className={panel + ' ' + label}>{progress.total ? `Scanning batches ${progress.done}/${progress.total}…` : 'Checking the latest market close…'}
               {snapshot && ' Showing the prior snapshot until this scan finishes.'}</p>}
             {error && <p role="alert" className={panel + ' text-sm text-[var(--c-text)]'}>{error}</p>}
@@ -417,31 +418,47 @@ function ScannerBoard({ open, onClose, onAnalyze, userId }) {
               <p className="font-semibold text-sm text-[var(--c-text)]">{emptyTitle}</p>
               <p className={label + ' mt-1'}>{!valid ? 'The scan will update once the values are valid.' : matches.missing ? 'Missing data was excluded, not counted as a match.' : 'Try a different setup or loosen one of your rules.'}</p>
             </div>}
-            <ul ref={gridRef} className="k-scanner-result-grid">
-              {matches.list.slice(0, limit).map(stock => <li key={stock.ticker} data-selected={inspected?.ticker === stock.ticker} className={panel + ' min-w-0 k-scanner-result'}>
-                <div className="flex gap-2 justify-between items-start">
-                  <div className="min-w-0">
+            {matches.list.length > 0 && <table ref={gridRef} className="k-scanner-table">
+              <caption className="sr-only">Matching stocks at the latest scanned close</caption>
+              <colgroup>
+                <col className="k-scan-col-symbol" /><col className="k-scan-col-price" /><col className="k-scan-col-rsi" />
+                <col className="k-scan-col-trend" /><col className="k-scan-col-reason" />
+              </colgroup>
+              <thead><tr>
+                <th scope="col">Symbol</th><th scope="col" className="k-scan-number">Close</th>
+                <th scope="col" className="k-scan-number">RSI (14)</th>
+                <th scope="col" className="k-scan-trend">20-day trend</th>
+                <th scope="col" className="k-scan-reason">Why it matched</th>
+              </tr></thead>
+              <tbody>{matches.list.slice(0, limit).map(stock => {
+                const reason = stock.reasons[0] ?? (sector ? `In ${sector}` : 'No rules applied')
+                const additionalReasons = Math.max(0, stock.reasons.length - 1) + Number(Boolean(sector && stock.reasons.length))
+                return <tr key={stock.ticker} data-selected={inspected?.ticker === stock.ticker} className="k-scanner-result"
+                  onClick={event => {
+                    if (!event.target.closest('button') && !window.getSelection()?.toString()) inspect(stock.ticker)
+                  }}>
+                  <th scope="row">
                     <button type="button" ref={el => { if (el) resultButtons.current.set(stock.ticker, el); else resultButtons.current.delete(stock.ticker) }}
                       onClick={() => inspect(stock.ticker)} aria-label={`Quick view ${stock.ticker}`} aria-expanded={inspected?.ticker === stock.ticker} aria-controls={inspected?.ticker === stock.ticker ? "scanner-ticker-quick-view" : undefined}
-                      className="k-scanner-result-trigger text-sm font-bold text-[var(--k-accent)] underline underline-offset-2">{stock.ticker}</button>
-                    {stock.newSince && <span className="ml-2 text-[10px] text-[var(--k-accent)]">New since {dateLabel(stock.newSince)}</span>}
-                    <p className={label + ' break-words'}>{stock.name}</p>
-                    <p className={label}>{formatMetric('price', stock.price)} · RSI {formatMetric('rsi', stock.rsi)}</p>
-                  </div>
-                  <div className="w-20 flex-none"><Sparkline values={stock.spark} /></div>
-                </div>
-                <div className="border-t border-[var(--c-border)] mt-2 pt-2">
-                  <p className="text-xs font-bold text-[var(--c-text)]">Why it matched</p>
-                  <ul className="text-xs leading-relaxed text-[var(--c-text-muted)]">
-                    {sector && <li>{sector}</li>}
-                    {stock.reasons.map((why, i) => <li key={i}>{why}</li>)}
-                    {!sector && !stock.reasons.length && <li>No rules applied; showing the scanned universe.</li>}
-                  </ul>
-                </div>
-              </li>)}
-            </ul>
-            {matches.list.length > limit && <button type="button" onClick={() => setLimit(limit + 36)} className={button}>Show more results</button>}
-            <p className={label}>Technical signals are for research, not buy or sell recommendations.</p>
+                      className="k-scanner-result-trigger">{stock.ticker}<span aria-hidden="true">›</span></button>
+                    <div className="k-scan-company">{stock.name}</div>
+                    {stock.newSince && <div className="k-scan-new">New since {dateLabel(stock.newSince)}</div>}
+                    <div className="k-scan-inline-reason">{reason}{additionalReasons > 0 && ` · +${additionalReasons} more`}</div>
+                  </th>
+                  <td className="k-scan-number">{Number.isFinite(stock.price) ? formatMetric('price', stock.price) : <span aria-label="Unavailable">—</span>}</td>
+                  <td className="k-scan-number">{Number.isFinite(stock.rsi) ? formatMetric('rsi', stock.rsi) : <span aria-label="Unavailable">—</span>}</td>
+                  <td className="k-scan-trend"><Sparkline values={stock.spark} /></td>
+                  <td className="k-scan-reason">{reason}{additionalReasons > 0 && <span className="k-scan-reason-more"> +{additionalReasons} more</span>}</td>
+                </tr>
+              })}</tbody>
+            </table>}
+            {matches.list.length > limit && <button type="button" onClick={() => setLimit(limit + 36)} className={button + ' k-scan-more'}>Show more results</button>}
+            <footer className="k-scanner-footnote">
+              {snapshot && <p>{snapshot.rows.length}/{snapshot.total} tickers covered{coverage > 0 && ` · ${coverage} unavailable`}
+                {matches.missing > 0 && ` · ${matches.missing} lacked inputs for your rules`}</p>}
+              {snapshot && !snapshot.basic && <p>Market data: Yahoo Finance. Earnings calendar: Finnhub. Not live quotes.</p>}
+              <p>Technical signals are for research, not buy or sell recommendations.</p>
+            </footer>
           </div>
             </div>
           </div>
