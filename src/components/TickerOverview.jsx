@@ -30,11 +30,11 @@ export default function TickerOverview({ ticker, marketProfile, onSearch, compac
     <section aria-labelledby="ticker-overview" className="k-research-surface k-research-company min-w-0">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-semibold text-[var(--c-text-faint)]">
         {!compact && <span className="text-[var(--c-text)]">At a glance</span>}
-        {profile?.type && <span className="rounded-md border border-[var(--c-border-strong)] px-1.5 py-0.5">{profile.type}</span>}
+        {profile?.type && <span className="k-research-tag rounded-md border px-1.5 py-0.5">{profile.type}</span>}
         {isIndex && <span>Benchmark, not directly investable</span>}
       </div>
       <h2 id="ticker-overview" className="mt-2 text-lg font-bold text-[var(--c-text-strong)]">{compact ? (fund ? "What it holds" : "What it does") : name}</h2>
-      {theme && <p className="mt-1 text-sm font-semibold text-[var(--c-text)]">{[profile?.sector, theme].filter((item, i, all) => item && all.indexOf(item) === i).join(' · ')}</p>}
+      {theme && <p className="k-research-sector mt-1 text-sm font-semibold">{[profile?.sector, theme].filter((item, i, all) => item && all.indexOf(item) === i).join(' · ')}</p>}
       {profile?.summary
         ? <p className="mt-2 text-sm leading-relaxed text-[var(--c-text)] max-w-3xl">{profile.summary}</p>
         : <p role="status" className="mt-2 text-sm text-[var(--c-text-faint)]">{result?.ticker !== ticker ? 'Loading overview…' : 'A full description isn’t available for this ticker.'}</p>}

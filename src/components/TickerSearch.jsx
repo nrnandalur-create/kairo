@@ -156,7 +156,7 @@ export default function TickerSearch({ onSearch, loading }) {
       <button
         type="submit"
         disabled={loading || !value.trim()}
-        className="k-primary bg-[#22B585] hover:bg-[#2BC093] active:scale-[0.96] active:bg-[#178f68] disabled:opacity-35 disabled:cursor-not-allowed text-white font-semibold text-sm px-5 py-2.5 rounded-xl transition-all duration-150 cursor-pointer select-none whitespace-nowrap"
+        className="k-primary k-research-search-submit bg-[#22B585] hover:bg-[#2BC093] active:scale-[0.96] active:bg-[#178f68] disabled:opacity-35 disabled:cursor-not-allowed text-white font-semibold text-sm px-5 py-2.5 rounded-xl transition-all duration-150 cursor-pointer select-none whitespace-nowrap"
       >
         {loading ? '…' : 'Analyze'}
       </button>

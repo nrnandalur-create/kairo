@@ -5,9 +5,9 @@ const DATE = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', month: 'short',
 const TIMING = { bmo: 'Before open', amc: 'After close', dmh: 'During market hours' }
 const MAX_ROWS = 3
 
-function Summary({ title, children }) {
+function Summary({ title, children, kind }) {
   return (
-    <section className="k-research-brief-group">
+    <section className="k-research-brief-group" data-kind={kind}>
       <h3 className="k-research-brief-label">
         {title}
       </h3>
@@ -78,7 +78,7 @@ export default function WatchlistBriefing({ rows, watchlistLoading, watchlistErr
                   <Note>{staleQuotes ? 'Showing the last available quotes.' : `Quotes available for ${movers.length} of ${rows.length} tickers.`}</Note>
                 )}
               </Summary>
-              <Summary title="Upcoming earnings">
+              <Summary title="Upcoming earnings" kind="earnings">
                 {earnings.length ? (
                   <SummaryList items={earnings} onSelect={onSelect} renderDetails={event => (
                     <span className="text-right">
@@ -101,7 +101,7 @@ export default function WatchlistBriefing({ rows, watchlistLoading, watchlistErr
                       <span className="block text-[11px] font-semibold tabular-nums text-[var(--c-text)]">
                         {alert.direction === 'above' ? 'At or above' : 'At or below'} {MONEY.format(alert.threshold)}
                       </span>
-                      <span className="block text-[10px] text-[var(--c-text-faint)]">
+                      <span className="k-attention block text-[10px]">
                         {alert.met ? (staleQuotes ? 'Met on last quote' : 'Threshold met') : 'Triggered recently'}
                       </span>
                     </span>

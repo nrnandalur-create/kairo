@@ -25,21 +25,18 @@ export default function DataTimestamp({ asOf, source, prefix = 'Updated', staleA
   const rel   = fmtRelTime(asOf, nowMs)
   const stale = (nowMs - asOf) >= stalemsEffective
 
-  const dotClass  = stale ? 'bg-[#e3a234]/85' : 'bg-[#22B585]/80'
-  const textClass = stale ? 'text-[#e3a234]'  : 'text-[var(--c-text-muted)]'
-  const srcClass  = stale ? 'text-[var(--c-text-fainter)]'  : 'text-[var(--c-text-muted)]'
   const title     = stale
     ? `Data is older than ${Math.round(stalemsEffective / 60_000)} minutes. A refresh will run when you return to the tab.`
     : undefined
 
   return (
-    <span className={`inline-flex items-center gap-1.5 font-mono text-[10.5px] tabular-nums ${textClass}`} title={title}>
-      <span className={`w-1.5 h-1.5 rounded-full ${dotClass}`} />
-      <span>{prefix} {rel}</span>
+    <span className="k-quote-stamp inline-flex items-center gap-1.5 text-[11px] tabular-nums" data-stale={stale} title={title}>
+      <span aria-hidden="true" className="k-quote-stamp-dot w-1.5 h-1.5 rounded-full" />
+      <span>{prefix} {rel}{stale && ' · stale'}</span>
       {source && (
         <>
           <span className="text-[var(--c-text-fainter)]">·</span>
-          <span className={`uppercase tracking-[0.14em] ${srcClass}`}>{source}</span>
+          <span className="text-[var(--c-text-muted)]">{source}</span>
         </>
       )}
     </span>

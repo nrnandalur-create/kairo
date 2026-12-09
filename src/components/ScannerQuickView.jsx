@@ -54,7 +54,7 @@ export default function ScannerQuickView({ stock, session, position, count, onBa
       </div>
 
       <div className="space-y-1">
-        {stock.sector && <p className="text-[11px] font-semibold text-[var(--c-text-muted)]">{stock.sector}</p>}
+        {stock.sector && <p className="k-research-sector text-[11px] font-semibold">{stock.sector}</p>}
         <h3 id={headingId} tabIndex={-1} data-scanner-quick-heading className="break-words text-xl font-bold leading-tight text-[var(--c-text-strong)]">{stock.ticker}</h3>
         {stock.name && <p className="break-words text-sm text-[var(--c-text)]">{stock.name}</p>}
         <p className="k-scan-price">{formatMetric('price', stock.price)}</p>
@@ -66,7 +66,8 @@ export default function ScannerQuickView({ stock, session, position, count, onBa
         {metrics.map(([field, label]) => (
           <div key={field} className="k-scan-metric">
             <dt className="text-[11px] text-[var(--c-text-muted)]">{label}</dt>
-            <dd className="break-words text-sm font-semibold tabular-nums text-[var(--c-text)]">{field === 'change' && Number.isFinite(stock[field]) && stock[field] > 0 ? '+' : ''}{formatMetric(field, stock[field])}</dd>
+            <dd className="k-scan-movement break-words text-sm font-semibold tabular-nums text-[var(--c-text)]"
+              data-tone={field === 'change' ? stock[field] > 0 ? 'up' : stock[field] < 0 ? 'down' : undefined : undefined}>{field === 'change' && Number.isFinite(stock[field]) && stock[field] > 0 ? '+' : ''}{formatMetric(field, stock[field])}</dd>
           </div>
         ))}
       </dl>

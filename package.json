@@ -11,6 +11,8 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@fontsource-variable/ibm-plex-sans": "5.3.1",
+    "@fontsource-variable/space-grotesk": "5.3.1",
     "@google/generative-ai": "^0.24.1",
     "@supabase/supabase-js": "^2.110.0",
     "@vercel/analytics": "^2.0.1",

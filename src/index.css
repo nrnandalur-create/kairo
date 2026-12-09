@@ -16,14 +16,16 @@
    so any component using `var(--c-*)` flips automatically. Brand accents
    (#22B585 etc) stay the same in both themes for consistency. */
 :root {
+  --k-font-ui: 'IBM Plex Sans Variable', system-ui, -apple-system, sans-serif;
+  --k-font-display: 'Space Grotesk Variable', var(--k-font-ui);
   --c-bg:                #080c0a;
   --c-bg-deep:           #0a100c;
   --c-card:              #0f1611;
   --c-border:            #1a2e1f;
   --c-border-strong:     #263d2c;
   --c-text:              #d1d9d5;
-  --c-text-strong:       #ffffff;   /* emphasis level — price headlines, brand title */
-  --c-text-muted:        #a8bdb1;   /* brightened from #8a9b91 — better contrast */
+  --c-text-strong:       #f3f6f3;   /* emphasis level — price headlines, brand title */
+  --c-text-muted:        #a8b9af;   /* sage-gray for secondary information */
   --c-text-faint:        #5e7b6c;   /* brightened from #4b6358 — readable on dark cards */
   --c-text-fainter:      #4a6155;   /* brightened from #3a4f44 */
   --c-chip-bg:           #1a2e1f;   /* small tag / progress track backgrounds */
@@ -79,7 +81,7 @@
   /* Text — strong contrast across the hierarchy */
   --c-text:              #0a1c10;   /* ~17:1 against bg */
   --c-text-strong:       #050f08;   /* emphasis */
-  --c-text-muted:        #2e3f35;   /* ~9:1 */
+  --c-text-muted:        #41554b;   /* secondary information */
   --c-text-faint:        #475a4f;   /* ~6:1 */
   --c-text-fainter:      #607066;   /* ~4.5:1 — clears AA */
   --c-chip-bg:           #e6e8de;   /* warm neutral chip */
@@ -239,7 +241,7 @@ body {
     radial-gradient(ellipse 40% 40% at 50% 50%, rgba(29,158,117,0.020), transparent 80%);
   background-attachment: fixed;
   color: var(--c-text);
-  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  font-family: var(--k-font-ui);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
@@ -402,3 +404,6 @@ html[data-scrolled-past-metrics="true"] .k-topbar {
   .animate-hero-float,
   .animate-live-pulse { animation: none; }
 }
+
+/* Display type carries the brand; prices, prose, and controls stay in Plex. */
+h1, h2, h3 { font-family: var(--k-font-display); }

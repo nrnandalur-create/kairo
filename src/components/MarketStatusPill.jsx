@@ -2,13 +2,8 @@ import { useMarketStatus } from '../hooks/useMarketStatus'
 import { useNow } from '../hooks/useNow'
 import { fmtETClock } from '../utils/format'
 
-// State → color tokens. Open is brand-green, after/pre is amber, closed is bear-red.
-const COLOR = {
-  open:   { dot: '#22B585', text: '#22B585', ring: 'rgba(29,158,117,0.55)' },
-  pre:    { dot: '#e3a234', text: '#e3a234', ring: 'rgba(212,146,42,0.55)' },
-  after:  { dot: '#e3a234', text: '#e3a234', ring: 'rgba(212,146,42,0.55)' },
-  closed: { dot: '#ef5454', text: '#ef5454', ring: 'rgba(226,75,74,0.45)'  },
-}
+// A closed market is neutral, not a loss. Extended hours are informational.
+const COLOR = { open: 'var(--k-up)', pre: 'var(--k-info)', after: 'var(--k-info)', closed: 'var(--c-text-muted)' }
 
 // Short labels for phones — the full "Market Closed" form is ~130px and crowds
 // the header on a 375px screen. Below sm we show the compact form; the full
@@ -31,11 +26,11 @@ export default function MarketStatusPill({ compact = false }) {
     >
       <span className="relative flex h-2 w-2">
         {state === 'open' && (
-          <span className="absolute inset-0 rounded-full animate-live-pulse" style={{ background: c.dot }} />
+          <span className="absolute inset-0 rounded-full animate-live-pulse" style={{ background: c }} />
         )}
-        <span className="relative inline-flex rounded-full h-2 w-2" style={{ background: c.dot }} />
+        <span className="relative inline-flex rounded-full h-2 w-2" style={{ background: c }} />
       </span>
-      <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.12em] whitespace-nowrap" style={{ color: c.text }}>
+      <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.12em] whitespace-nowrap" style={{ color: c }}>
         <span className="sm:hidden">{SHORT_LABEL[state] ?? label}</span>
         <span className="hidden sm:inline">{label}</span>
       </span>

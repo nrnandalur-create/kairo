@@ -69,6 +69,7 @@ export default function CandleChart({ candles, synthetic }) {
         background: { type: ColorType.Solid, color: 'transparent' },
         textColor,
         fontSize: 11,
+        fontFamily: cssVar('--k-font-ui', 'system-ui, sans-serif'),
       },
       grid: {
         vertLines: { color: gridColor },

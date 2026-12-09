@@ -16,11 +16,8 @@ function fmtPct(n) {
 // ── Supabase-backed alert badge ────────────────────────────────────────────────
 function AlertBadge({ price, alertPrice, alertDirection }) {
   if (price == null || alertPrice == null || !alertDirection) return null
-  if (alertDirection === 'above' && price >= alertPrice)
-    return <span className="text-[9px] font-bold text-[#22B585] bg-[#22B585]/10 border border-[#22B585]/25 px-1.5 py-0.5 rounded-full leading-none shrink-0">▲ ALERT</span>
-  if (alertDirection === 'below' && price <= alertPrice)
-    return <span className="text-[9px] font-bold text-[#ef5454] bg-[#ef5454]/10 border border-[#ef5454]/25 px-1.5 py-0.5 rounded-full leading-none shrink-0">▼ ALERT</span>
-  return null
+  const met = alertDirection === 'above' ? price >= alertPrice : alertDirection === 'below' && price <= alertPrice
+  return met ? <span className="k-watch-alert">Alert met</span> : null
 }
 
 // ── Bell icon SVG ──────────────────────────────────────────────────────────────
@@ -70,8 +67,8 @@ function AlertPopover({ symbol, alertPrice, alertDirection, emailAlerts, price, 
     (alertDirection === 'below' && price <= alertPrice)
   )
 
-  const bellColor = isTriggered ? (alertDirection === 'above' ? 'var(--k-up)' : 'var(--k-down)')
-                  : hasAlert    ? '#e3a234'
+  const bellColor = isTriggered ? 'var(--k-warning)'
+                  : hasAlert    ? 'var(--k-info)'
                   : undefined
 
   const handleSave = async e => {

@@ -26,7 +26,7 @@ export function ResearchTickerHeader({ ticker, market, fundamentals, bookmark, o
     <div className="k-research-ticker-id">
       <h1>{ticker}</h1>
       {name && name !== ticker && <p>{name}</p>}
-      {profile?.exchange && <span>{profile.exchange}</span>}
+      {profile?.exchange && <span className="k-research-tag">{profile.exchange}</span>}
       <div className="k-research-bookmark">{bookmark}</div>
     </div>
     <div className="k-research-price-row">
