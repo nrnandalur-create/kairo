@@ -387,6 +387,7 @@ function ScannerBoard({ open, onClose, onAnalyze, userId, launch }) {
           <div className="k-dialog-heading">
             <h2 id="scanner-title">Stock Scanner</h2>
             <p>S&amp;P 500 <span aria-hidden="true">·</span> Daily close</p>
+            <p>No daily scan limit</p>
           </div>
           <div className="flex items-center gap-1.5 sm:gap-3">
             {progress ? <button className={button} type="button" onClick={() => { activeScan.current?.abort(); setProgress(null) }}>Cancel scan</button>

@@ -1,6 +1,6 @@
 import TickerSearch from './TickerSearch'
 
-export default function WorkspaceIntro({ guest, recentTickers, onSearch, onScan, onTrack, onTour, onShowBrief }) {
+export default function WorkspaceIntro({ guest, recentTickers, onSearch, onScan, onTrack, onTour, onShowBrief, searchQuotaLabel }) {
   const recent = recentTickers.slice(0, 4)
   return (
     <section className={`k-research-intro ${guest ? 'k-research-intro-guest' : ''}`} aria-labelledby="workspace-heading">
@@ -9,6 +9,7 @@ export default function WorkspaceIntro({ guest, recentTickers, onSearch, onScan,
         <h1 id="workspace-heading">{guest ? 'From market moves to what matters.' : 'Market overview'}</h1>
         {guest && <p className="k-research-subhead">Scan for setups, then check the chart and the company behind the ticker.</p>}
         <TickerSearch onSearch={onSearch} />
+        <p role="status" className="text-xs text-[var(--c-text-muted)] tabular-nums">{searchQuotaLabel}</p>
         <div className="k-research-shortcuts" aria-label="Ticker shortcuts">
           <span>{recent.length ? 'Recent' : 'Explore'}</span>
           {(recent.length ? recent : ['AAPL', 'MSFT', 'SPY']).map(symbol => (

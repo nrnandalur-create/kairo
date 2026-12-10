@@ -147,8 +147,11 @@ export default function App() {
   // Subscription entitlements. `isPro` gates every locked feature; the
   // permanent developer override lives inside the hook (see file for the
   // canonical explanation).
-  const { isPro } = useSubscription()
+  const { isPro, loading: subscriptionLoading } = useSubscription()
   const quota     = useSearchQuota({ isPro })
+  const searchQuotaLabel = isPro ? "Unlimited ticker searches (Pro)"
+    : user && subscriptionLoading ? "Checking search allowance…"
+    : `${quota.searchesRemaining} of ${quota.limits.search} ticker searches left today`
 
   // Register a verdict reveal exactly once per ticker+day when the
   // Recommendation actually has data. Keyed by `${date}::${ticker}` so
@@ -699,7 +702,7 @@ export default function App() {
 
         {!viewingIndex && !hasData && !isLoading && (
           <div className="k-research-home">
-            <WorkspaceIntro guest={!user} onSearch={handleSearch} recentTickers={recentTickers}
+            <WorkspaceIntro guest={!user} onSearch={handleSearch} recentTickers={recentTickers} searchQuotaLabel={searchQuotaLabel}
               onScan={() => setScanOpen(true)} onTrack={() => setTrackRecordOpen(true)} onTour={() => setTourOpen(true)}
               onShowBrief={user && userPrefs.briefClosed ? () => prefs.set('briefClosed', false) : undefined} />
 
@@ -1084,6 +1087,7 @@ export default function App() {
         onClose={() => palette.setOpen(false)}
         onSelectTicker={(sym) => handleSearch(sym)}
         onJumpTo={handleJumpTo}
+        searchQuotaLabel={searchQuotaLabel}
       />
 
       {/* ── Bottom status bar ── */}

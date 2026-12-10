@@ -345,7 +345,7 @@ function GroupHeader({ children }) {
   )
 }
 
-export default function CommandPalette({ open, onClose, onSelectTicker, onJumpTo }) {
+export default function CommandPalette({ open, onClose, onSelectTicker, onJumpTo, searchQuotaLabel }) {
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
   const [remote, setRemote] = useState(null)
@@ -533,6 +533,8 @@ export default function CommandPalette({ open, onClose, onSelectTicker, onJumpTo
             Esc
           </span>
         </div>
+
+        <p role="status" className="px-4 py-2 text-xs text-[var(--c-text-muted)] tabular-nums border-b border-[var(--c-border)]">{searchQuotaLabel}</p>
 
         {/* Results */}
         <div ref={listRef} className="max-h-[55vh] overflow-y-auto px-2 py-2">
