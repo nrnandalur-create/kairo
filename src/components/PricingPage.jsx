@@ -12,23 +12,22 @@ const MONTHLY = { amount: 12.99, cadence: '/mo',   label: 'Monthly' }
 const ANNUAL  = { amount: 119,   cadence: '/yr',   label: 'Annual', savings: 'Save 24%' }
 
 const PRO_FEATURES = [
+  'Save up to 25 scans, including custom rules',
+  'Turn on monitoring for eligible scans and see new matches on Home',
   'Unlimited ticker searches',
-  'Up to 25 saved scans with optional new-match alerts on Home',
   'Full AI Recommendation panel',
   'Detailed AI Analysis (per-indicator breakdown)',
   'Insider transactions + 90-day sentiment',
   'Options chain (calls + puts, OI, IV)',
   'Covered Call scanner with your position',
-  'No delayed-data label',
 ]
 
 const FREE_FEATURES = [
   '5 ticker searches per day',
-  'One saved RSI scan',
+  'Save one scanner preset and sync it across devices',
   '1 AI Recommendation reveal per day',
   'Price chart + technical indicators',
   'News feed with sentiment',
-  '15-min delayed data label',
 ]
 
 export default function PricingPage({ onClose }) {
@@ -76,10 +75,10 @@ export default function PricingPage({ onClose }) {
       <main className="flex-1 flex flex-col items-center gap-8 py-10 sm:py-14 px-4">
         <div className="flex flex-col items-center gap-2 text-center max-w-2xl">
           <h1 className="font-serif text-3xl sm:text-4xl font-bold text-[var(--c-text-strong)] tracking-tight">
-            An AI analyst beside every ticker
+            Save your setup. See what matches next.
           </h1>
           <p className="text-[var(--c-text-faint)] text-[13px] sm:text-sm max-w-xl">
-            Kairo Pro unlocks the full analyst stack — dual-prompt AI verdicts, per-indicator breakdowns, insider flow, and live options.
+            Start with one saved preset for free. With Pro, save custom scans and see new matches on Home without rerunning the same scan.
           </p>
         </div>
 
@@ -174,6 +173,10 @@ export default function PricingPage({ onClose }) {
             )}
           </div>
         </div>
+
+        <p className="-mt-3 text-[12px] text-[var(--c-text-faint)] max-w-xl text-center leading-relaxed">
+          Free and Pro use the same quote feed. Quotes may be delayed; check the timestamp on the stock page.
+        </p>
 
         <p className="text-[11px] text-[var(--c-text-fainter)] max-w-xl text-center leading-relaxed">
           Payments processed by Stripe. Kairo never sees or stores your card details. Educational tool — not financial advice.
